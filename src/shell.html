@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>CueCraft · 3D 台球俱乐部</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <canvas id="scene" aria-label="3D 台球桌"></canvas>
+  <div class="shade"></div>
+  <svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+    <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3h12v4q0 8-6 8T6 7zM6 5H2q0 6 5 6m11-6h4q0 6-5 6m-5 4v5m-5 1h10"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V11m7 9V5m7 15v-6m-5-3 8-8m-5 0h5v5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M4 9a9 9 0 1 1 0 6m-1-11v6h6m3-3v5l4 2"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="tutor" viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zm4 2v6q6 5 12 0v-6m4-2v8"/></symbol>
+    <symbol id="audio" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8.5a5 5 0 0 1 0 7m3-10.5a10.2 10.2 0 0 1 0 14"/></symbol>
+    <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16.5 9.5l5 5m0-5-5 5"/></symbol>
+    <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6A2.7 2.7 0 0 0 12 14m0 3h.01"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5"/></symbol>
+    <symbol id="contract" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m-5 11v-5h5M4 15h5v5"/></symbol>
+    <symbol id="cam" viewBox="0 0 24 24"><path d="M9 5h6l1.6 2.5H20a2 2 0 0 1 2 2v8.1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2h3.4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="replay" viewBox="0 0 24 24"><path d="M4.2 9A8.45 8.45 0 1 1 4 14m-.3-10v5.5h5.5"/></symbol>
+    <symbol id="return" viewBox="0 0 24 24"><path d="M8.5 4.5 3 10l5.5 5.5M4 10h10a7 7 0 0 1 7 7v2"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="hit" viewBox="0 0 24 24"><path d="M2 19.7 13.2 10l1.2 1.2L4.3 22z" fill="currentColor" stroke-width="1"/><circle cx="18" cy="6" r="4"/><path d="M8.2 14.4 10 16m7-1 2 1m-8-9-1-2"/></symbol>
+    <symbol id="left" viewBox="0 0 18 22"><rect x="2.5" y="1" width="13" height="20" rx="6.5"/><path d="M2.5 9H9V1Q2 1 2.5 9" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="right" viewBox="0 0 18 22"><rect x="2.5" y="1" width="13" height="20" rx="6.5"/><path d="M15.5 9H9V1q7 0 6.5 8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="wheel" viewBox="0 0 18 22"><rect x="2.5" y="1" width="13" height="20" rx="6.5"/><path d="M9 5v4" stroke-width="2"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="m7 15 5-5 5 5"/></symbol>
+  </svg>
+  <header>
+    <div class="identity">
+      <svg class="brand" viewBox="0 0 48 45" aria-hidden="true">
+        <path d="M20 5q4-6 8 0l17 30q3 6-4 6H7q-7 0-4-6Z" fill="none" stroke-width="3.6"/>
+        <g fill="currentColor" stroke="none"><circle cx="24" cy="18" r="5.6"/><circle cx="17" cy="30" r="5.6"/><circle cx="31" cy="30" r="5.6"/></g>
+      </svg>
+      <strong>CUE<span>CRAFT</span></strong>
+      <span class="practice" id="modeName">自由练习</span>
+    </div>
+    <nav aria-label="球桌类型">
+      <button id="snooker" aria-pressed="true"><i class="ball red"></i>斯诺克</button>
+      <button id="eight" aria-pressed="false"><i class="ball black"></i>中式八球</button>
+    </nav>
+    <div class="tools">
+      <button id="analysis" title="助教复盘 (A)" aria-label="助教复盘"><svg><use href="#tutor"/></svg><span>助教</span></button>
+      <button id="sound" title="关闭音效" aria-label="音效" aria-pressed="true"><svg><use href="#audio"/></svg></button>
+      <button id="help" title="操作说明 (H)" aria-label="操作说明"><svg><use href="#question"/></svg></button>
+      <button id="fullscreen" title="全屏 (F)" aria-label="全屏"><svg><use href="#expand"/></svg></button>
+    </div>
+  </header>
+  <div id="clubBar">
+    <div id="lobby">
+      <button data-page="play"><svg><use href="#cup"/></svg>开始对战</button>
+      <button data-page="train"><svg><use href="#cross"/></svg>球形训练</button>
+      <button data-page="exam"><svg><use href="#chart"/></svg>技术测评</button>
+      <button data-page="scores"><svg><use href="#history"/></svg>战绩</button>
+    </div>
+    <div id="scoreBar" hidden></div>
+  </div>
+  <div id="toast" role="status"></div>
+  <footer>
+    <div class="english">
+      <button id="spin" title="调整母球击点" aria-expanded="false">
+        <div class="orb"><i></i></div>
+        <div class="spinLabel"><small>击点</small><span id="spinName">中杆</span><svg><use href="#chev"/></svg></div>
+      </button>
+      <aside id="spinPanel" hidden>
+        <b>母球击点</b>
+        <div class="orb" id="pad" aria-label="拖动选择击点"><i></i></div>
+        <button id="center">回到中心</button>
+      </aside>
+    </div>
+    <div class="powerBox">
+      <div class="meter">
+        <label for="power">力度 <output for="power" id="percent">65%</output></label>
+        <div class="level"><div class="ticks"></div><input id="power" type="range" min="1" max="100" value="65" aria-label="击球力度"></div>
+      </div>
+      <button id="shoot"><svg><use href="#hit"/></svg><span>击球</span></button>
+    </div>
+    <div class="actions">
+      <button id="camera" title="切换视角 (C)" aria-expanded="false"><svg><use href="#cam"/></svg><span>视角</span></button>
+      <button id="assist" title="开关辅助线 (G)" aria-pressed="true"><svg><use href="#cross"/></svg><span>辅助线</span></button>
+      <button id="undo" title="撤销上一杆 (Z)"><svg><use href="#return"/></svg><span>撤销</span></button>
+      <button id="reset" title="重新摆球 (R)"><svg><use href="#replay"/></svg><span>重摆</span></button>
+      <aside id="cameraPanel" hidden>
+        <button data-view="free" aria-pressed="true">全桌视角</button>
+        <button data-view="top">俯视球桌</button>
+        <button data-view="cue">沿杆瞄准</button>
+      </aside>
+    </div>
+    <div class="tips">
+      <span><svg><use href="#left"/></svg>左键瞄准</span><span><svg><use href="#right"/></svg>右键旋转</span><span><svg><use href="#wheel"/></svg>滚轮缩放</span><span><kbd>Space</kbd>击球</span>
+    </div>
+  </footer>
+  <dialog id="instructions">
+    <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
+    <h2>操作说明</h2>
+    <p>两张球桌各自保留进度。点击“开始对战”选择对手和赛制，点击“球形训练”跟助教学走位。</p>
+    <dl>
+      <dt>瞄准</dt><dd>点击或拖动台面，方向键微调。沿杆视角下左右拖动调整方向。</dd>
+      <dt>击球</dt><dd>拖动力度条，点击击球或按空格。点击左下角母球可调整高低杆与侧旋。</dd>
+      <dt>摆球</dt><dd>自由练习可拖动白球，按 Z 撤销，按 R 重摆。比赛时按裁判提示在指定区域摆球。</dd>
+      <dt>复盘</dt><dd>按 A 查看上一杆的切球角度、碰撞速度和助教建议。测评中不提供瞄准提示。</dd>
+      <dt>视角</dt><dd>右键拖动旋转，滚轮缩放。触屏用双指旋转或缩放。按 C 切换视角。</dd>
+      <dt>快捷键</dt><dd>G 辅助线　F 全屏　H 操作说明</dd>
+    </dl>
+    <div id="stats"></div>
+  </dialog>
+  <dialog id="club">
+    <button id="exitClub" aria-label="关闭菜单"><svg><use href="#close"/></svg></button>
+    <div id="tabs"></div>
+    <div id="panel"></div>
+  </dialog>
+  <div id="error" hidden></div>
+  <script>/*GAME*/</script>
+</body>
+</html>

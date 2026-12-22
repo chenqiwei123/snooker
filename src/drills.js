@@ -1,0 +1,102 @@
+import {offset,dist} from './coach.js';
+import {pool,pocketName,colors} from './rules.js';
+
+export const lessons=[
+  ['直线入袋','基础','让白球、目标球和袋口排成一线。瞄准目标球中心，先用中杆熟悉这段距离。'],
+  ['长台直球','准度','距离越远，微小的瞄准偏差越明显。先站在球杆后方看准直线，再用方向键微调。'],
+  ['半球切入','角度','沿袋口到目标球的连线，向后退一个球直径，就是母球中心要到达的位置。约 30° 时可尝试瞄准目标球边缘。'],
+  ['薄球切入','角度','打薄时传给目标球的速度较少。留意白球横向分离，避免跟进另一只袋口。'],
+  ['贴库进攻','角度','先看目标球和库边的缝隙。瞄准袋口内沿，观察是先碰球还是先碰库。'],
+  ['直线定杆','走位','让母球在接触时接近滑行、不带明显前后旋。短距离可以稍打低一点，观察白球是否停在圆内。'],
+  ['高杆跟进','走位','击点上移，让母球在碰撞后继续向前滚。目标是进球后把白球送入前方的金圈。'],
+  ['低杆拉回','走位','近距离击打母球下部，保留后旋到撞球时。目标是把白球拉回后方金圈。'],
+  ['连续清台','衔接','先找最后一球的进攻线，再反推前一杆母球的落点。进一颗之前，先想好下一颗。']
+];
+export function title(g,k){
+  return k===8?(pool(g)?'三球清台':'清彩六球'):lessons[k][0];
+}
+export const examLength=8;
+export const grade=n=>n>=90?'精准稳健':n>=75?'进阶选手':n>=55?'稳定入门':n>=30?'基础成长':'起步练习';
+export function setup(g,index,exam=false,results=[],attempt=1){
+  g.reset();g.match=null;
+  const {W,L,r,pockets}=g.bed,s=pool(g);
+  const p=index===4?4:5,bag=pockets[p],k=index;
+  const d=g.drill={index,exam,results,attempt,done:false,hinted:false,p,stage:0,info:'',target:s?1:7};
+  for(const ball of g.balls.slice(1))ball.down=true;
+  if(k===8){
+    d.order=s?[1,2,5]:colors.slice();
+    d.target=d.order[0];
+    d.p=-1;
+    for(const i of d.order)g.balls[i].down=false;
+    if(s){
+      for(const [j,[x,z]] of [[-.16,.58],[.52,-.42],[.76,.36]].entries())
+        Object.assign(g.balls[d.order[j]],{x:x*L,z:z*W});
+    }
+    Object.assign(g.cue,{x:-.63*L,z:.11*W});
+    g.angle=.42;
+    return d;
+  }
+  let out=.61,objectDistance=[.42,.80,.53,.44,.61,.44,.44,.44][k];
+  let reach=[.47,s?1.27:1.82,.55,.48,.47,.23,.21,.15][k];
+  let cut=[0,0,30,52,15,0,0,0][k];
+  if(k===4)out=-.112;
+  if(k===1)out=.47;
+  if(exam){
+    objectDistance+=.032;
+    if(k<5)reach+=.056;
+  }
+  const obj=g.balls[d.target];
+  Object.assign(obj,offset(bag,out,-objectDistance),{down:false});
+  const ghost=offset(obj,out,-2*r);
+  const dir=out-cut*Math.PI/180;
+  Object.assign(g.cue,offset(ghost,dir,-reach));
+  const power=(s?[24,31,41,51,25,47,18,31]:[26,34,51,64,28,59,19,35])[k];
+  d.solution={angle:dir,top:[0,0,0,0,0,-.12,.55,-.62][k],side:0,power};
+  d.ghost=ghost;
+  if(k>=5){
+    const goal=[0,.22,-.27][k-5];
+    d.zone={...offset(ghost,out,goal),r:[.065,.105,.12][k-5]};
+  }
+  g.angle=dir+(exam?(k%2?.083:-.069):k===0?.04:.078);
+  return d;
+}
+export function task(g){
+  const d=g.drill;
+  if(d.order)return (pool(g)?'按 1、10、8 号顺序进球':'按黄、绿、棕、蓝、粉、黑顺序进球')+'，不中断。';
+  return '把目标球打进'+pocketName(d.p)+'袋'+(d.zone?'，白球停在金圈内。':'。');
+}
+export function assess(g){
+  const d=g.drill,r=g.report;
+  if(d.done)return;
+  const hit=r.first===d.target,scratch=r.pots.some(e=>!e.i);
+  const pot=r.pots.some(e=>e.i===d.target&&(d.p===-1||e.p===d.p));
+  const error=d.zone?dist(g.cue,d.zone):0;
+  const line=d.solution?Math.atan2(Math.sin(r.angle-d.solution.angle),Math.cos(r.angle-d.solution.angle))*180/Math.PI:0;
+  const valid=hit&&pot&&!scratch&&r.pots.length===1;
+  const success=valid&&(!d.zone||error<=d.zone.r);
+  const side=line>0?'逆时针':'顺时针';
+  const tip=Math.abs(line)>.12?'尝试将出杆方向'+side+'微调 '+Math.abs(line).toFixed(1)+'°。':'方向接近参考线，试着改变力度。';
+  let info=scratch?'母球落袋，试着减力或改变击点。':!hit?(r.first?'首碰球错误。':'没有碰到目标球。')+(d.order?'':tip):
+    !pot?(d.order?'进攻未果，检查下一杆的走位。':tip):r.pots.length!==1?'多颗球同时落袋，请按顺序单独打进。':
+    !success?'白球距圈心 '+Math.round(error*100)+' cm。调整击点或力度。':d.zone?'进球并完成走位！':'目标球入袋！';
+  if(d.order&&success){
+    d.stage++;
+    if(d.stage<d.order.length){
+      d.target=d.order[d.stage];d.info='已连进 '+d.stage+' 颗';return;
+    }
+  }
+  const score=success?10:scratch||!hit?0:valid?6:2;
+  d.result={index:d.index,success,score,info,hinted:d.hinted,cut:r.cut,error,hit,pot,scratch,power:r.power};
+  d.done=true;d.info=info;
+  if(d.exam)d.results.push(d.result);
+  return d.result;
+}
+export function reportCard(results){
+  const score=Math.round(results.reduce((a,b)=>a+b.score,0)/80*100);
+  const sections=[['直线',[0,1]],['切球与贴库',[2,3,4]],['母球控制',[5,6,7]]].map(([name,ids])=>{
+    const tasks=results.filter(b=>ids.includes(b.index));
+    return {name,rate:Math.round(tasks.reduce((a,b)=>a+b.score,0)/(10*ids.length)*100)};
+  });
+  const weakest=results.slice().sort((a,b)=>a.score-b.score)[0];
+  return {score,grade:grade(score),sections,results,recommend:weakest?.index??0};
+}

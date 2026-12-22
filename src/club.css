@@ -1,0 +1,134 @@
+[hidden]{display:none!important}
+.trace{text-align:center}
+.trace svg{width:min(100%,360px);height:auto;stroke:none;margin:0 auto 4px}
+.log button.saved{white-space:normal;text-align:left}
+.log button.saved small,.log button.saved b{white-space:nowrap}
+.tools #analysis{width:auto;padding:0 15px;border-radius:30px;gap:8px;font-size:14px;color:var(--gold)}
+.tools #analysis:hover{border-color:#e9be7b80}
+#clubBar{position:fixed;top:clamp(85px,10.7vh,134px);left:50%;transform:translateX(-50%);max-width:99vw;z-index:1}
+#lobby,#scoreBar,.scoreButton,.seat,.option,.option>div,.menu,.hot,.audition,.rowChips,#tabs,.backlinks,.saved,.log>div,.testRows>div,.meterRow{display:flex;align-items:center}
+#lobby{gap:24px;justify-content:center}
+#lobby button{color:#f7efe0;gap:7px;font-size:14px;padding:6px 0;font-weight:500;text-shadow:0 2px 6px #000}
+#lobby svg,.menu svg,.hot svg{color:var(--gold);width:17px;height:17px}
+#lobby button:hover{color:var(--gold)}
+#scoreBar{border-radius:16px;background:#171816eb;box-shadow:0 5px 20px #0005;border:var(--line);padding:6px 13px;gap:18px;white-space:nowrap;font-size:14px}
+#scoreBar small{display:block;color:#c7c6c0;font-size:11px;margin-top:2px;font-weight:400}
+#scoreBar .menu,.hot{gap:6px}
+#scoreBar .hot,.outline{padding:7px 12px;font-size:13px;border-radius:24px}
+.hot{color:#22190c;background:var(--btn);font-weight:600}
+.hot:hover{color:#000;filter:brightness(1.09)}
+.hot svg{color:inherit}
+.outline{border:var(--line)}
+.scoreButton{gap:22px}
+.versus{color:var(--gold);min-width:84px;font-weight:600}
+.seat{gap:12px}
+.seat:last-child{flex-direction:row-reverse}
+.seat.turn{color:var(--gold)}
+.seat.turn>span:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin:0 6px 2px 0;background:var(--gold);box-shadow:0 0 7px #ffce71}
+.seat b{font:700 24px/1.1 "Segoe UI",sans-serif}
+.courseName{gap:10px;font-weight:600}
+#toast{top:auto;bottom:clamp(128px,17vh,195px);max-width:95%;z-index:2;white-space:nowrap;font-size:13px;box-shadow:0 8px 22px #0003}
+#toast:before,.coachNote:before{content:"";display:inline-block;vertical-align:middle;margin-right:9px;width:17px;height:12px;background:var(--gold);clip-path:polygon(0 0,50% 39%,100% 0,100% 100%,50% 61%,0 100%)}
+#club{width:min(550px,94vw);padding:0 25px 22px;max-height:min(86dvh,850px);border-radius:23px;background:linear-gradient(145deg,#262624f7,#101211f7);scrollbar-width:thin;scrollbar-color:#686252 transparent;overscroll-behavior:contain}
+#club button{font-size:14px}
+#club button svg{pointer-events:none}
+#exitClub{position:sticky;top:19px;float:right;z-index:3;color:#e6e2dc}
+#tabs{position:sticky;top:0;z-index:2;gap:18px;height:62px;padding-right:28px;border-bottom:var(--line);background:#232422fa}
+#tabs button{height:100%;color:#c6c3bb;border-bottom:2px solid transparent;font-size:15px;letter-spacing:1px}
+#tabs button:hover,#tabs button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+#panel{padding-top:20px}
+#panel h2{font-size:21px;margin-bottom:14px;letter-spacing:.5px}
+#panel h3{margin:19px 0 10px;font-size:15px}
+#panel p,#panel small,.subtext{color:#c2c2bc}
+#panel small{font-size:12px}
+#panel p{font-size:14px;margin:10px 0 13px}
+#panel .subtext{font-size:12px;color:#a7a69f}
+#panel .primary{width:100%;background:var(--btn);color:#22190b;font-size:16px;font-weight:650;padding:12px 10px;border-radius:13px;margin-top:14px}
+.primary:hover{filter:brightness(1.07)}
+.option{gap:16px;justify-content:space-between;margin:10px 0}
+.option label{font-size:14px;width:71px;color:#e9e4db}
+.option>div,.audition,.pockets{border-radius:12px;background:#04060566;padding:4px;gap:5px;flex:1}
+.option button,.audition button,.pockets button{padding:8px 3px;border-radius:9px;flex:1;color:#c2bfb9}
+.option button[aria-pressed=true],.pockets button:hover,.audition button:hover{color:#ffda94;background:#edc28323;box-shadow:inset 0 0 0 1px #edc28334}
+details{font-size:13px;margin:15px 0}
+summary{cursor:pointer;color:var(--gold)}
+.backlinks{justify-content:center;gap:28px;padding-top:15px;margin-top:14px;border-top:var(--line)}
+.backlinks button,.quiet{color:#ddc292}
+.quiet{padding:12px 0 0;width:100%}
+.lessonGrid,.pockets,.testRows{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+.lesson{flex-direction:column;gap:4px;border:var(--line);border-radius:13px;padding:12px 0;background:#ffffff04}
+.lesson:hover{background:#efc88710;border-color:#edc28377}
+.mini{width:80%;height:auto;max-height:55px;stroke:none;margin-bottom:3px}
+.pockets{gap:12px;padding:15px}
+.pockets button{border:var(--line)}
+.rowChips{gap:8px;margin:12px 0 15px}
+.chip{background:#ffffff08;border-radius:14px;flex:1;padding:13px 3px;text-align:center}
+.chip strong{display:block;font-size:17px;color:var(--gold);margin-bottom:5px}
+.coachNote{border-radius:14px;font-size:14px;line-height:1.8;background:#b8d8c30f;border:1px solid #b8d8c328;padding:13px;color:#e1e5dc}
+.log{max-height:230px;overflow:auto}
+.log>div,.testRows>div,.saved,.meterRow{gap:12px;font-size:13px;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ffffff13}
+.saved{width:100%}
+.saved b,.testRows b{color:var(--gold)}
+.warning{color:#ffa281}
+.testRows{grid-template-columns:1fr 1fr;column-gap:24px}
+.meterRow i{width:53%;height:6px;background:#ffffff16;border-radius:10px}
+.meterRow b{display:block;height:100%;background:var(--btn);border-radius:10px}
+@media(orientation:portrait){
+  #clubBar{top:112px}
+  #lobby{gap:17px}
+  #toast{bottom:163px;white-space:normal;width:max-content}
+}
+@media(max-aspect-ratio: 50/69){
+  #lobby{padding:2px 14px;background:#141514d9;border:var(--line);border-radius:22px}
+  .pockets{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:950px){
+  .tools #analysis{padding:0;width:35px}
+  #analysis span{display:none}
+}
+@media(max-height:690px) and (orientation:landscape){
+  #clubBar{top:64px}
+  #toast{bottom:103px}
+  #scoreBar{padding:4px 11px}
+}
+@media(max-width:760px){
+  #lobby button{font-size:13px;gap:4px}
+  #lobby svg{width:15px}
+  #lobby{gap:14px}
+  #scoreBar{gap:9px;padding:6px 9px;font-size:13px}
+  .scoreButton{gap:10px}.seat{gap:6px}.seat b{font-size:19px}
+  #scoreBar .menu span{display:none}
+  #scoreBar small{font-size:10px}
+  #scoreBar .hot,.outline{padding:7px}
+  #toast{font-size:12px;padding:9px 14px}
+}
+@media(max-width:520px){
+  #club{padding:0 16px 18px}
+  #tabs{gap:12px}
+  #tabs button,#club button{font-size:13px;letter-spacing:0}
+  .option{gap:6px}.option label{width:61px;font-size:13px}
+  .lessonGrid{gap:6px}
+  #panel small{font-size:11px}
+  .chip strong{font-size:14px}.meterRow i{width:44%}
+  #scoreBar .seat small{font-size:9px}
+  #scoreBar .seat{gap:4px}
+  .scoreButton{gap:7px}
+  .versus{min-width:55px}
+}
+@media(max-width:400px){
+  #lobby{gap:11px}
+  #lobby button{font-size:12px}
+  #scoreBar{gap:6px;font-size:12px;padding:5px 7px}
+  #scoreBar .hot{font-size:11px}
+  .tools #analysis{width:31px}
+  .identity strong{font-size:15px}
+}
+@media(max-width:355px){
+  #lobby svg{display:none}
+  .identity strong{font-size:13px}
+  #scoreBar{zoom:.9}
+}
+@media(max-height:500px) and (orientation:landscape){
+  #clubBar{top:47px;zoom:.89}
+  #toast{bottom:70px}
+}

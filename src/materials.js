@@ -1,0 +1,250 @@
+import * as T from 'three';
+
+export function canvasMap(w,h,paint){
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  paint(canvas.getContext('2d'),w,h);
+  const map=new T.CanvasTexture(canvas);
+  map.anisotropy=8;
+  return map;
+}
+
+function grain(){
+  const N=512, a=new Uint8Array(N*N*4);
+  let seed=872;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  for(let i=0;i<a.length;i+=4){
+    a[i]=random()*256;
+    a[i+1]=random()*256;
+    a[i+2]=random()*256;
+    a[i+3]=255;
+  }
+  const map=new T.DataTexture(a,N,N);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return map;
+}
+
+const vertexShader=`
+varying vec3 local, pos, norm;
+varying vec2 tex;
+void main(){
+  local=position;
+  vec4 p=modelMatrix*vec4(position,1.);
+  pos=p.xyz;
+  norm=normalize(mat3(modelMatrix)*normal);
+  tex=uv;
+  gl_Position=projectionMatrix*viewMatrix*p;
+}`;
+const header=`
+varying vec3 pos, norm, local;
+varying vec2 tex;
+uniform vec2 table;
+uniform float hole, baulk, pool;
+uniform vec3 cloth;
+uniform sampler2D grain;
+float sq(float x){return x*x;}
+float sat(float t){return clamp(t,0.,1.);}
+float noise(vec2 st){return texture2D(grain,st/512.).r-.5;}
+float dust(){return texture2D(grain,gl_FragCoord.xy/512.).b-.5;}
+float wood(vec2 uv){
+  float ripple=noise(uv*vec2(1.6,18.))*.04+noise(uv*vec2(8.,30.))*.006;
+  uv.y+=ripple+sin(uv.x*11.+uv.y*23.)*.004;
+  float g=noise(uv*vec2(5.,440.))*.27+noise(uv*vec2(30.,850.))*.18;
+  g+=noise(uv*vec2(8.,96.))*.23+noise(uv*vec2(2.,16.))*.32;
+  return 1.+g+sin(uv.y*1120.)*.04;
+}
+float roomLight(vec3 p){
+  vec2 uv=p.xz/table;
+  return .74+.21*exp(-sq(uv.x)*2.-sq(uv.y)*.8)+.11*exp(-sq(abs(uv.x)-.64)*12.-sq(uv.y));
+}
+`;
+
+const felt=`
+void main(){
+  vec2 p=pos.xz, q=abs(p), gap=table-q;
+  float pocket=min(length(gap+.020),length(vec2(p.x,gap.y+.047)));
+  if(pocket<hole) discard;
+  if(min(gap.x,gap.y)<-.069)discard;
+  vec2 uv=p/table;
+  vec2 rail=vec2(gap.x+.045*(1.-smoothstep(.04,.1,gap.y)),
+                 gap.y+.042*(1.-smoothstep(.038,.09,min(gap.x,q.x))));
+  float edge=min(rail.x,rail.y);
+  float ao=1.-.35*exp(-max(0.,edge)*60.)-.105*exp(-max(0.,edge)*13.);
+  ao*=.49+.51*smoothstep(hole,hole+.04,pocket);
+  float n=noise(p*540.)*.072+dust()*.036+noise(p*110.)*.023+noise(p*8.)*.018;
+  float light=roomLight(pos)*1.12+.026*sin(uv.x*8.3+.7)-.085*dot(uv,uv);
+  vec3 col=cloth*(light+n)+vec3(n*.38)+vec3(.035,.02,.019)*light*light;
+  float width=max(fwidth(p.x),fwidth(p.y))*.65;
+  float l=abs(p.x-baulk);
+  float line=1.-smoothstep(.0009-width,.0009+width,l);
+  if(pool<.5){
+    float d=length(vec2(p.x-baulk,p.y));
+    float D=1.-smoothstep(.001-width,.001+width,abs(d-.292));
+    if(p.x<baulk) line=max(line,D);
+    float spot=min(length(vec2(p.x-table.x*.5,p.y)), min(length(p),length(vec2(p.x-table.x+.324,p.y))));
+    spot=min(spot,length(vec2(p.x-baulk,q.y-.292)));
+    line=max(line,1.-smoothstep(.005,.005+width,spot));
+  }else{
+    float spot=length(vec2(p.x-table.x*.5,p.y));
+    line=max(line,1.-smoothstep(.006,.006+width,spot));
+  }
+  col=mix(col,vec3(.93,.98,.88),line*.79);
+  gl_FragColor=vec4(col*ao,1.);
+}`;
+
+const floor=`
+void main(){
+  vec2 uv=pos.xz;
+  vec2 p=uv*mat2(.819,.574,-.574,.819);
+  float board=.19;
+  float k=floor(p.y/board);
+  p.x+=fract(sin(k*54.31)*3953.52)*2.3;
+  vec2 size=vec2(1.45,board),id=floor(p/size);
+  vec2 d=abs(fract(p/size)-.5);
+  vec2 seam=(.5-d)*size;
+  float m=min(seam.x,seam.y);
+  float v=wood(p+id*vec2(2.3,6.8));
+  float light=(.89+.21*noise(id+.5)+.12*sin(id.x+id.y*4.))*v;
+  light*=.67+.33*smoothstep(0.,.0027,m);
+  light+=.085*exp(-sq((m-.0028)/.0016));
+  vec2 a=abs(uv);
+  vec2 c=max(vec2(0.),a-table+vec2(.09,.048));
+  float shadow=.115+.885*smoothstep(.01,.65,length(c));
+  vec2 chair=vec2(min(abs(a.x-table.x+.124),abs(a.x-table.x*.32)),a.y-table.y+.116);
+  shadow*=1.-.91*exp(-dot(chair,chair)*12.);
+  float rim=.42*exp(-sq((a.x-table.x-.48)*1.5)-sq((a.y-.19)*.9));
+  rim+=.31*exp(-sq((a.y-table.y-.5)*1.9)-sq(uv.x*.59));
+  float vign=exp(-.115*dot(uv,uv));
+  vec3 col=vec3(.245,.206,.176)*light*shadow*(.24+vign*.65+rim);
+  col+=vec3(.022,.024,.028)+vec3(.013*dust());
+  gl_FragColor=vec4(col,1.);
+}`;
+const rubber=`
+void main(){
+  vec3 N=normalize(norm);
+  float h=smoothstep(.018,.042,pos.y);
+  float n=noise(pos.xz*460.)*.05+dust()*.04;
+  vec3 col=cloth*(.38+.58*max(0.,N.y)+n)+n*.28;
+  col*=roomLight(pos)*(.72+.31*h);
+  col+=vec3(.12,.18,.135)*smoothstep(.034,.04,pos.y)*(1.-abs(N.y))+.015;
+  gl_FragColor=vec4(col,1.);
+}`;
+
+const timber=`
+uniform vec3 stain;
+uniform float axis;
+void main(){
+  vec3 v=normalize(cameraPosition-pos);
+  vec3 N=normalize(norm);
+  vec3 r=reflect(-v,N);
+  vec2 p=axis<.5?pos.xz:pos.zx;
+  float g=wood(p+vec2(axis,pos.y*1.47));
+  if(stain.r>.88)g=mix(1.,g,.28);
+  float h=smoothstep(-.34,.02,pos.y);
+  float a=roomLight(pos)*(.27+.64*h)*(.75+.36*N.y+.1*N.z+.09*N.x);
+  vec3 diffuse=stain*pow(g,1.55)*a;
+  float spec=pow(1.-sat(dot(v,N)),4.);
+  vec3 refl=vec3(.042,.039,.038)*(.4+.6*h);
+  float band=exp(-sq((p.x+.94)/.47))+.8*exp(-sq((p.x-.74)/.67));
+  refl+=vec3(.13,.113,.10)*(.22+band)*max(0.,r.y);
+  vec3 lpos=pos+r*max(.1,(1.33-pos.y)/max(.07,r.y));
+  float lamp=exp(-sq(lpos.z*1.9)-sq(lpos.x*.59))*smoothstep(.05,.55,r.y);
+  refl+=lamp*vec3(.37,.34,.32);
+  refl+=vec3(.8,.74,.63)*spec*.72;
+  refl+=vec3(.35,.28,.22)*exp(-sq((r.y-.32)*11.))*h;
+  gl_FragColor=vec4(diffuse+refl*(.32+.36*h)+dust()*.012,1.);
+}`;
+const brass=`
+uniform vec3 tint;
+void main(){
+  vec3 v=normalize(cameraPosition-pos), N=normalize(norm);
+  vec3 R=reflect(-v,N);
+  float fres=pow(1.-sat(dot(v,N)),3.);
+  float sparkle=.06*noise(pos.xz*vec2(180.,1200.))+.07*dust();
+  float shine=.27+.33*smoothstep(-.18,.92,R.y)+.21*N.y;
+  shine+=.16*cos(pos.x*19.+pos.z*16.+N.x*3.);
+  shine+=.21*exp(-sq((R.z+.66)*9.))+.38*exp(-sq((R.y-.23)*13.));
+  shine+=.32*exp(-sq((R.x-.29)*12.));
+  shine+=.072*sin((pos.x*.55+pos.z)*61.);
+  vec3 col=tint*(shine+sparkle)*(.58+.42*smoothstep(-.25,.04,pos.y));
+  col+=vec3(.44,.39,.28)*(fres+max(0.,shine-.94));
+  gl_FragColor=vec4(col,1.);
+}`;
+
+const resin=`
+uniform vec3 tint;
+uniform sampler2D nums;
+uniform float num;
+void main(){
+  vec3 n=normalize(norm), v=normalize(cameraPosition-pos);
+  vec3 r=reflect(-v,n);
+  vec3 l=normalize(local);
+  float facing=sat(dot(n,v));
+  vec3 base=tint;
+  if(num>.5){
+    vec3 cream=vec3(.992,.971,.884);
+    if(num>8.5)base=mix(base,cream,smoothstep(.54,.595,abs(l.y)));
+    vec2 uv=vec2(l.x*sign(l.z),l.y);
+    float d=length(uv);
+    float edge=max(.012,fwidth(d)*.55);
+    float badge=1.-smoothstep(.427-edge,.427+edge,d);
+    vec2 point=(uv/.9+.5+vec2(mod(num-1.,4.),floor((num-1.)/4.)))*.25;
+    float digit=texture2D(nums,point).r;
+    base=mix(base,mix(cream,vec3(.035),digit),badge);
+  }
+  float light=.48+.51*smoothstep(-.55,.9,n.y)+.12*n.y-.065*n.x;
+  light*=.76+.24*smoothstep(-.97,-.25,n.y);
+  vec3 col=base*light;
+  col+=cloth*.21*(1.-smoothstep(-.77,.14,n.y))*smoothstep(-1.,-.55,n.y);
+  col+=vec3(.046,.054,.068)*(.6+.4*r.y);
+  float fres=pow(1.-facing,3.);
+  col=mix(col,vec3(.57,.67,.69),.42*fres);
+  col+=vec3(.35,.36,.39)*exp(-sq((r.y-.18)*10.))*(.25+.5*fres);
+  vec3 p=pos+r*((1.68-pos.y)/max(.02,r.y));
+  float panel=(1.-smoothstep(.08,.21,abs(abs(p.z)-.39)))*(1.-smoothstep(1.36,1.75,abs(p.x)));
+  float rim=pow(sat(dot(n,normalize(v+vec3(-.45,.93,-.38)))),26.);
+  float spec=pow(sat(dot(n,normalize(v+vec3(-.45,.93,-.38)))),105.);
+  float second=pow(sat(dot(n,normalize(v+vec3(.57,.9,.15)))),155.);
+  col*=.96;
+  float gloss=rim*.20+spec*.88+second*.58+panel*.53;
+  col+=gloss*(vec3(1.)-col*.74);
+  gl_FragColor=vec4(col,1.);
+}`;
+
+export function materials(bed) {
+  const pool=bed.mode==='eight', {L,W}=bed;
+  const texture=grain();
+  const nums=canvasMap(1024,1024,(ctx,w,h)=>{
+    ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='white';ctx.textBaseline='middle';ctx.textAlign='center';
+    for(let i=0;i<15;i++){
+      ctx.font='bold '+(i<9?176:148)+'px Arial';
+      const x=i%4*256+128,y=(3-Math.floor(i/4))*256+135;
+      ctx.fillText(i+1,x,y);
+      if(i===5||i===8)ctx.fillRect(x-31,y+63,62,8);
+    }
+  });
+  const rgb=c=>new T.Color(c).convertLinearToSRGB();
+  const common={
+    grain:texture,table:new T.Vector2(L,W),hole:bed.hole,baulk:bed.baulk-L,
+    pool:+pool, cloth:rgb(pool?'#117fac':'#078950')
+  };
+  function shader(fragment,values={}){
+    const uniforms=Object.fromEntries(Object.entries({...common,...values}).map(([n,value])=>[n,{value}]));
+    return new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:header+fragment,side:T.DoubleSide});
+  }
+  const wood=(axis,color)=>shader(timber,{stain:rgb(color),axis});
+  const golden=color=>shader(brass,{tint:rgb(color)});
+  const stain=pool?'#382826':'#682c18';
+  return {
+    floor:shader(floor),felt:shader(felt),rubber:shader(rubber),
+    wood:[wood(0,stain),wood(1,stain)],dark:wood(0,'#311811'),
+    maple:wood(0,'#fac078'),ebony:wood(0,'#231414'),
+    brass:golden(pool?'#d2c2a2':'#e8b970'),bronze:golden('#a27039'),
+    ball:({tint,id})=>shader(resin,{tint:rgb(tint),num:id,nums})
+  };
+}
