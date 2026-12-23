@@ -11,6 +11,7 @@ import {Club,load,save,archive,handText,lastTable,selected} from './club.js';
 import {plan} from './coach.js';
 import {setup,assess,lessons,task} from './drills.js';
 const $=id=>document.getElementById(id), canvas=$('scene');
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const games={snooker:new Practice('snooker'),eight:new Practice('eight')};
 const options={power:65,spin:{x:0,y:0},assist:true,placing:false,stroke:0};
 let view,game,club,sound=true,shot=null,elapsed=0,last=0,queued=false,timer,gesture;
@@ -28,7 +29,6 @@ function speak(text){if(sound)announcer.speak(text);}
 function effect(type,normal,x,tangent,z,time){
   if(sound)audio.play(type,normal,x,tangent,z,cinema.movie?0:time,pool(game),view.listener(x,z));
 }
-function watching(){return view.mode==='cue'&&!!view.fixed&&!busy();}
 function filmed(r){
   if(!r?.start||r.mode!==game.bed.mode||busy())return;
   clearTimeout(computerTimer);announcer.stop();closePanels();
@@ -79,7 +79,7 @@ function ready(){
   $('undo').hidden=!free;
   $('reset').hidden=!!m||!!d?.exam;
   $('shoot').disabled=locked()||observing;
-  $('shoot').querySelector('span').textContent=pending.length?'复位中':busy()?'击球中':cpu(game)?'电脑':d?.done||m?.winner!=null?'已结束':watching()?'下一杆':'击球';
+  $('shoot').querySelector('span').textContent=pending.length?'复位中':busy()?'击球中':cpu(game)?'电脑':d?.done||m?.winner!=null?'已结束':'击球';
   $('undo').disabled=!free||!game.history.length||busy()||options.placing||pending.length;
   $('reset').disabled=!!m||d?.exam||busy();
   $('reset').querySelector('span').textContent=d?'重练':'重摆';
@@ -108,8 +108,7 @@ function queueCPU(){
     if(!cpu(game)||busy()||modal())return;
     if(announcer.current&&performance.now()-lastCall<5200){queueCPU();return;}
     if(botShot){shoot(true);return;}
-    if(view.fixed)view.fixed.spectating=true;
-    else if(view.mode==='cue')camera('free');
+    if(view.mode==='cue')camera('free');
     botShot=plan(game);
     automatic=true;manual={power:options.power,...options.spin};
     game.angle=botShot.angle;game.match.call=needCall(game)?botShot.p:-1;
@@ -157,8 +156,8 @@ function settled(){
 }
 function afterReturn(){
   options.returning=null;ready();queueCPU();
-  if(game.match?.winner!=null&&!watching())club.open('details');
-  if(game.drill?.exam&&game.drill.results.length===8&&!watching())club.open('card');
+  if(game.match?.winner!=null)club.open('details');
+  if(game.drill?.exam&&game.drill.results.length===8)club.open('card');
 }
 function schedule(){
   if(!queued){queued=true;requestAnimationFrame(render);}
@@ -195,7 +194,7 @@ function render(now){
     if(t>=shot.duration){
       const input=shot.input;
       shot=null;options.stroke=0;
-      if(view.mode==='cue'&&!view.fixed)view.lock(options.spin);
+      if(view.mode==='cue')view.lock(options.spin,now);
       game.strike(options.power,options.spin.x,options.spin.y);
       if(input){
         game.report.stroke={draw:input.draw,speed:input.speed};
@@ -213,14 +212,17 @@ function render(now){
   if(game.moving){
     elapsed+=dt;
     while(elapsed>=step&&game.moving){game.tick();view.roll(step);elapsed-=step;}
-    if(!game.moving){
-      settled();
+    if(view.standIfDue(now,!reducedMotion.matches)){
+      pointers.clear();gesture=null;
+      checkCamera();
+      if(game.moving)ready();
     }
+    if(!game.moving)settled();
   }
   view.draw(options);
   $('miniTable').hidden=!view.fixed||!view.gaze.wide;
   if(!$('miniTable').hidden)drawMap($('map'),game);
-  if(busy()||view.bend!=null)schedule();
+  if(busy()||view.bend!=null||view.rise)schedule();
 }
 function closePanels(){
   for(const n of ['spin','camera']){$(n+'Panel').hidden=true;$(n).setAttribute('aria-expanded','false');}
@@ -228,7 +230,8 @@ function closePanels(){
 function camera(mode){
   if(hand)return;
   if(mode==='cue'&&busy()){notify('球停稳后可沿杆瞄准');return;}
-  if(mode==='cue'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)view.lower();
+  if(view.fixed){pointers.clear();gesture=null;}
+  if(mode==='cue'&&!reducedMotion.matches)view.lower();
   else view.preset(mode);
   checkCamera();closePanels();ready();schedule();
 }
@@ -265,7 +268,6 @@ function defaultStance(){
 }
 function shoot(bot=false,input=null){
   if(modal()||busy()||(!bot&&locked()))return;
-  if(!bot&&watching())return;
   if(game.match&&needCall(game)&&game.match.call<0){club.open('call');return;}
   if(sound)audio.enable();
   gesture=null;pointers.clear();
@@ -356,7 +358,7 @@ function paintHand(s){
     s.farthest>rest*.91?'向左拉杆':s.toward?'向右过线出杆 · 松手取消':cm>12?'长拉 · 向右送杆':cm>6?'中拉 · 向右送杆':'轻拉 · 向右送杆';
 }
 function vibrate(touch,ms){
-  if(touch&&navigator.vibrate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)navigator.vibrate(ms);
+  if(touch&&navigator.vibrate&&!reducedMotion.matches)navigator.vibrate(ms);
 }
 function toggleMethod(){
   if(locked()||view.fixed)return;

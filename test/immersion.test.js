@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {PerspectiveCamera,Vector3} from 'three';
 import {Practice} from '../src/game.js';
 import {shaft,stanceCamera} from '../src/stance.js';
+import {View} from '../src/view.js';
 import {Replay,demonstration} from '../src/replay.js';
 import {setup} from '../src/drills.js';
 import {simulate} from '../src/coach.js';
@@ -11,8 +12,63 @@ import {begin,adjudicate} from '../src/rules.js';
 import {opening,verdict,feedback} from '../src/referee.js';
 import {installPCM,samples} from '../src/audio.js';
 
+// Use the real camera and simulation without a WebGL context.
+function shotView(mode,power){
+  const game=new Practice(mode),camera=new PerspectiveCamera(36,16/9,.025,50);
+  const view=Object.assign(Object.create(View.prototype),{game,camera,width:1280,height:720});
+  view.preset('cue');
+  view.lock({x:0,y:0},1250);
+  view.frame(view.fixed);
+  game.strike(power,0,0);
+  return view;
+}
+
 for(const mode of ['snooker','eight']){
-  test(mode+' shot stays locked to the eyes through all movement, head turns independently',()=>{
+  test(mode+' live view rises three seconds from impact even while balls are moving',()=>{
+    const v=shotView(mode,65),g=v.game,c=v.camera;
+    while(g.moving&&g.report.time<3)g.tick();
+    assert.ok(g.moving);
+    v.look(100,14);
+    v.frame(v.fixed);
+    const eye=c.position.clone(),direction=c.quaternion.clone();
+    assert.equal(v.standIfDue(4249,true),false);
+    assert.equal(v.standIfDue(4250,true),true);
+    assert.equal(v.mode,'free');
+    assert.equal(v.fixed,null);
+    v.frame(null,4250);
+    assert.ok(eye.distanceTo(c.position)<1e-8&&direction.angleTo(c.quaternion)<1e-6);
+    v.frame(null,4460);
+    const midway=c.position.y;
+    v.frame(null,4670);
+    assert.ok(eye.y<midway&&midway<c.position.y);
+    assert.equal(v.rise,null);
+    const end=c.position.clone();
+    v.preset('free');v.frame(null);
+    assert.ok(end.distanceTo(c.position)<1e-8);
+    assert.ok(g.moving);
+  });
+  test(mode+' a gentle shot releases the wide view immediately at rest, including reduced motion',()=>{
+    const v=shotView(mode,1),g=v.game;
+    v.center(true);
+    while(g.moving)g.tick();
+    assert.ok(g.report.time<3);
+    assert.equal(v.standIfDue(1250+g.report.time*1000,false),true);
+    assert.equal(v.mode,'free');
+    assert.equal(v.gaze.wide,false);
+    assert.equal(v.rise,null);
+    assert.equal(v.standIfDue(4250,true),false);
+  });
+  test(mode+' a manual view switch cancels the deadline and replays have no deadline',()=>{
+    const v=shotView(mode,65);
+    v.preset('top');
+    assert.equal(v.standIfDue(4250,true),false);
+    assert.equal(v.mode,'top');
+    v.preset('cue');
+    v.fixed=shaft(v.game,{x:0,y:0});
+    assert.equal(v.standIfDue(10000,true),false);
+    assert.equal(v.mode,'cue');
+  });
+  test(mode+' a fixed eye position is independent of moving balls and allows head turns',()=>{
     const g=new Practice(mode),c=new PerspectiveCamera(36,16/9,.025,50);
     const p=shaft(g,{x:0,y:0});
     stanceCamera(c,p,1,1);

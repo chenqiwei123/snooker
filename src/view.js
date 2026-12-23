@@ -194,7 +194,7 @@ export class View {
     this.renderer.setSize(innerWidth,innerHeight,false);
   }
   preset(mode){
-    this.mode=mode;this.zoom=1;this.fixed=null;this.bend=null;this.gaze={yaw:0,tilt:0,wide:false};
+    this.mode=mode;this.zoom=1;this.fixed=null;this.bend=null;this.rise=null;this.gaze={yaw:0,tilt:0,wide:false};
     this.azimuth=0;
     this.pitch=mode==='top'?half:mode==='cue'?.235:.913;
     this.focus=v3(0,0,0);
@@ -227,8 +227,21 @@ export class View {
     this.preset('cue');
     this.bend=performance.now();
   }
-  lock(spin){
+  lock(spin,now){
     this.fixed=shaft(this.game,spin);
+    this.fixed.standAt=now+3000;
+  }
+  standIfDue(now,animate){
+    // Only live shots have a deadline. A replay owns its camera until the viewer switches.
+    const deadline=this.fixed?.standAt;
+    if(deadline==null||(this.game.moving&&now<deadline))return false;
+    const c=this.camera, distance=this.gaze.wide?c.position.length():1.135;
+    this.preset('free');
+    if(animate){
+      this.rise={start:now,rotation:c.quaternion.clone(),fov:c.fov,distance,
+        focus:c.getWorldDirection(v3()).multiplyScalar(distance).add(c.position)};
+    }
+    return true;
   }
   look(dx,dy){
     const radians=clamp(this.camera.fov*Math.PI/180/this.height,.0012,.004);
@@ -244,13 +257,13 @@ export class View {
     return {pan:clamp(p.x/(this.mode==='cue'?Math.max(.6,-p.z*.6):1.85),-.9,.9),
       gain:this.mode==='cue'?1.1/(1+Math.max(0,-p.z-.63)*.21):.91};
   }
-  frame(pose){
+  frame(pose,now=performance.now()){
     const {width:w,height:h,camera:c,game,mode}=this;
     const {L,W,r}=game.bed, portrait=h>w,vertical=h>w*1.38;
     c.aspect=w/h;
     c.up.copy(up);
     if(mode==='cue'){
-      const t=this.bend==null?1:clamp((performance.now()-this.bend)/530,0,1);
+      const t=this.bend==null?1:clamp((now-this.bend)/530,0,1);
       if(t>=1)this.bend=null;
       stanceCamera(c,pose,this.zoom,t,this.gaze);
       this.units=.0015;
@@ -272,10 +285,22 @@ export class View {
     const safeH=Math.max(h*.39,h-topSpace-bottomSpace);
     const f=Math.min(w*(portrait?.938:.886)/(right-left),safeH/(back-front))*this.zoom;
     c.fov=2*Math.atan(h/(2*f))*180/Math.PI;
-    c.updateProjectionMatrix();
     const yShift=(bottomSpace-topSpace)/h;
-    c.projectionMatrix.elements[8]=(right+left)*f/w;
-    c.projectionMatrix.elements[9]=(back+front)*f/h-yShift;
+    let framing=1;
+    if(this.rise){
+      // Pull back around the point the player was watching, then frame the whole table.
+      const from=this.rise,t=clamp((now-from.start)/420,0,1),k=1-t*t*(3-2*t);
+      c.quaternion.slerp(from.rotation,k);
+      c.position.set(0,0,D+(from.distance-D)*k).applyQuaternion(c.quaternion)
+        .add(this.focus.clone().lerp(from.focus,k));
+      c.fov+=(from.fov-c.fov)*k;
+      framing=1-k;
+      c.updateMatrixWorld();
+      if(t===1)this.rise=null;
+    }
+    c.updateProjectionMatrix();
+    c.projectionMatrix.elements[8]=(right+left)*f/w*framing;
+    c.projectionMatrix.elements[9]=((back+front)*f/h-yShift)*framing;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     this.units=D/f;
   }
@@ -309,7 +334,7 @@ export class View {
     const {x,z,dx,dz,a,side,y,rise,edge,contact,distance,handX,handZ,clear}=pose;
     const active=!movie&&!game.moving&&!placing&&!waiting&&!returning&&!this.fixed;
     const age=game.report?.time??0;
-    const follow=this.fixed&&!this.gaze.wide&&!this.fixed.spectating&&age<.84&&(game.moving||movie);
+    const follow=this.fixed&&!this.gaze.wide&&age<.84&&(game.moving||movie);
     const visible=!!(active||follow);
     t.hand.visible=!!(visible&&clear&&this.mode==='cue');
     t.cue.visible=t.shadow.visible=visible;
