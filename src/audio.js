@@ -42,7 +42,27 @@ export function setCompatible(value){
 export function installPCM(bytes){
   bank=new Int16Array(Uint8Array.from(bytes).buffer);
 }
-if(typeof __FOLEY__==='string')installPCM(Uint8Array.from(atob(__FOLEY__),c=>c.charCodeAt(0)));
+export function unpackPCM(base64){
+  const raw=atob(base64),pcm=new Int16Array(raw.length);
+  let count=0,sample=0,slope=0;
+  for(let i=0;i<raw.length;){
+    let n=0,shift=0,byte;
+    do{
+      byte=raw.charCodeAt(i++);
+      n|=(byte&127)<<shift;shift+=7;
+    }while(byte&128);
+    slope+=(n>>>1)^-(n&1);
+    sample+=slope;pcm[count++]=sample;
+  }
+  return pcm.subarray(0,count);
+}
+if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()=>{
+  const el=document.getElementById('foley');
+  if(!el)return;
+  bank=unpackPCM(el.textContent);
+  media?.sounds.clear();
+  el.remove();
+},{once:true});
 const tau=Math.PI*2;
 function createContext(){
   const Constructor=window.AudioContext||window.webkitAudioContext;

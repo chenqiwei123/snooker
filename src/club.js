@@ -17,7 +17,10 @@ function read(k,def){
 function write(k,v){
   try{localStorage.setItem(key+k,JSON.stringify(v));}catch{local=false;}
 }
-const book=read('history',{frames:[],tests:[],drills:{}});
+let savedBook;
+function records(){
+  return savedBook??=read('history',{frames:[],tests:[],drills:{}});
+}
 const date=()=>new Date().toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
 export function lastTable(){return read('current','snooker')==='eight'?'eight':'snooker';}
 export function selected(mode){write('current',mode);}
@@ -33,6 +36,7 @@ export function load(g){
   }
 }
 export function archive(g){
+  const book=records();
   const m=g.match,d=g.drill;
   if(m&&m.winner!=null&&!m.recorded){
     m.recorded=true;
@@ -137,6 +141,7 @@ function master(g,i){
   return btn('demo'+i,diagram+'<span><strong>'+title(g,i)+'</strong><small>'+describe(r)+'</small></span><b>看示范 ›</b>','master');
 }
 function train(g){
+  const book=records();
   return '<h2>高手杆法</h2><p>先看慢动作，再点“我来练”复现球形。只看示范不会替换当前球局。</p>'+lessons.slice(9).map((_,k)=>master(g,k+9)).join('')+'<h3>经典球形</h3><p>'+table(g)+' · 选一组开始训练。金环标记目标袋或白球落点，助教示范不计成绩。</p><div class="lessonGrid">'+
     lessons.slice(0,9).map((l,i)=>{
       const b=book.drills[g.bed.mode+i];
@@ -176,6 +181,7 @@ function details(g){
     (m.winner==null&&!cpu(g)?btn('resign','认输本局','quiet'):'');
 }
 function scores(){
+  const book=records();
   return '<h2>我的战绩</h2><p class="subtext">'+(local?'仅存于当前浏览器。最近 60 局和 24 次测评可在这里查看。':'当前浏览器未允许本地存储，记录仅在本页有效。')+'</p>'+
     '<h3>技术测评</h3>'+(book.tests.map((d,i)=>btn('test'+i,'<small>'+d.date+'　'+d.mode+'</small><span>'+d.grade+'</span><b>'+d.score+' 分 ›</b>','saved')).join('')||'<p>完成一次测评即可查看分项表现。</p>')+
     '<h3>已结束的对局</h3>'+(book.frames.map((f,i)=>btn('frame'+i,'<small>'+f.date+'　'+f.mode+'</small><span>'+player(f,f.winner)+'获胜 · 第 '+f.frame+' 局</span><b>'+f.score.join(' : ')+' ›</b>','saved')).join('')||'<p>完成首局后，这里会保留比分和逐杆记录。</p>');
@@ -294,9 +300,9 @@ export class Club {
     if(a==='menu')return this.open(g.match?'details':'train');
     if(a.startsWith('review'))return this.show(coach(g,g.match.log.find(e=>e.shot===+a.slice(6)),this.announcer.enabled),'coach');
     if(['details','coach','call','resign'].includes(a))return this.open(a);
-    if(a.startsWith('test'))return this.show(card(g,book.tests[+a.slice(4)]),'scores');
+    if(a.startsWith('test'))return this.show(card(g,records().tests[+a.slice(4)]),'scores');
     if(a.startsWith('frame')){
-      const m=book.frames[+a.slice(5)];
+      const m=records().frames[+a.slice(5)];
       return this.show('<h2>'+m.mode+' · '+player(m,m.winner)+'获胜</h2><p>'+m.date+' · '+m.reason+' · 局数 '+m.frames.join(' 比 ')+'</p>'+stats(m)+log(m),'scores');
     }
     if(a==='effects0'||a==='effects1'){

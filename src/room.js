@@ -4,7 +4,8 @@ import { mesh } from './table.js';
 
 // A painted interior on four inward-facing walls stays in perspective when orbiting.
 // The soft focus keeps distant surfaces separate from the aim plane.
-function interior(c,w,h){
+function interior(c,w,h,scale){
+  c.scale(scale,scale);
   const rect=(x,y,a,b,fill)=>{c.fillStyle=fill;c.fillRect(x,y,a,b);};
   function light(x,y,rx,ry,col){
     c.save();c.translate(x,y);c.scale(rx,ry);
@@ -38,7 +39,7 @@ function interior(c,w,h){
     stripe(x-17,377,34,200,mahogany,true);
     stripe(x-4,378,8,175,gold,true);
     c.save();
-    c.shadowBlur=50;c.shadowColor='#ffb350';
+    c.shadowBlur=50*scale;c.shadowColor='#ffb350';
     stripe(x-16,398,32,137,['#d98d3e','#fff0a5','#fffde9','#ffe298','#d2833c'],true);
     c.restore();
     stripe(x-20,390,40,13,gold,true);stripe(x-20,531,40,15,gold,true);
@@ -76,10 +77,13 @@ function interior(c,w,h){
   }
   stripe(0,0,w,860,['#060706','#07080991','#08090a11','#06060855']);
   stripe(0,0,w,h,['#000b','#0000','#0000','#060606c4'],true);
-  c.filter='blur(3px)';c.drawImage(c.canvas,0,0);c.filter='none';
+  c.resetTransform();
+  c.filter='blur('+(3*scale)+'px)';c.drawImage(c.canvas,0,0);c.filter='none';
 }
 export function room(scene){
-  const map=canvasMap(3072,1280,interior);
+  // The wall is intentionally out of focus. Match its texture to the display.
+  const scale=Math.max(innerWidth,innerHeight)<=1200?.5:1;
+  const map=canvasMap(3072*scale,1280*scale,c=>interior(c,3072,1280,scale));
   map.colorSpace=T.SRGBColorSpace;
   const mat=new T.MeshBasicMaterial({map});
   for(let i=0;i<4;i++){

@@ -12,7 +12,8 @@ import {plan} from './coach.js';
 import {setup,assess,lessons,task} from './drills.js';
 const $=id=>document.getElementById(id), canvas=$('scene');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const games={snooker:new Practice('snooker'),eight:new Practice('eight')};
+const games={snooker:null,eight:null};
+let loadingScreen=$('opening');
 const options={power:65,spin:{x:0,y:0},assist:true,placing:false,stroke:0};
 let view,game,club,sound=true,shot=null,elapsed=0,last=0,queued=false,timer,gesture;
 let pending=[],computerTimer,automatic=false,manual={power:65,x:0,y:0},botShot=null;
@@ -285,6 +286,7 @@ function render(now){
     if(!game.moving)settled();
   }
   view.draw(options);
+  if(loadingScreen){loadingScreen.remove();loadingScreen=null;}
   $('miniTable').hidden=!view.fixed||!view.gaze.wide;
   if(!$('miniTable').hidden)drawMap($('map'),game);
   if(busy()||view.bend!=null||view.rise)schedule();
@@ -317,6 +319,10 @@ function change(mode){
   if(busy()){notify('请等本杆结束后再切换球桌');return;}
   clearAction();
   clearTimeout(timer);$('toast').style.opacity=0;$('toast').textContent='';
+  if(!games[mode]){
+    games[mode]=new Practice(mode);
+    load(games[mode]);
+  }
   game=games[mode];game.sound=effect;
   for(const k of Object.keys(games))$(k).setAttribute('aria-pressed',k===mode);
   selected(mode);view.load(game);camera('free');
@@ -640,10 +646,10 @@ function listen(){
   });
 }
 try{
-  for(const g of Object.values(games))load(g);
   club=new Club(()=>game,command,announcer);
   view=new View(canvas);cinema=new Cinema(view,schedule,effect,restore);change(lastTable());listen();
 }catch(error){
+  loadingScreen?.remove();
   $('error').hidden=false;
   $('error').textContent='无法启动 3D 场景，请用支持 WebGL 2 的 Chrome 或 Edge 打开。'+error.message;
   console.error(error);

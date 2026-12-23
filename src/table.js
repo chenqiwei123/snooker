@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasMap } from './materials.js';
 
 export function mesh(group,geometry,material,x=0,y=0,z=0){
@@ -9,14 +8,22 @@ export function mesh(group,geometry,material,x=0,y=0,z=0){
   return object;
 }
 export const plain=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide});
+// The two fixed table layouts reuse dimensions. Only the transforms differ.
+const shapes=new Map();
+function shared(key,create){
+  if(!shapes.has(key))shapes.set(key,create());
+  return shapes.get(key);
+}
 function block(group,m,x,y,z,a,b,c,bevel=.003){
-  return mesh(group,bevel?new RoundedBoxGeometry(a,b,c,2,bevel):new T.BoxGeometry(a,b,c),m,x,y,z);
+  const box=shared(['box',a,b,c,bevel].join(),()=>bevel?new RoundedBoxGeometry(a,b,c,2,bevel):new T.BoxGeometry(a,b,c));
+  return mesh(group,box,m,x,y,z);
 }
 function lathe(group,m,x,z,profile,n=48){
-  return mesh(group,new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),n),m,x,0,z);
+  const leg=shared(['leg',n,profile].join(),()=>new T.LatheGeometry(profile.map(([y,r])=>new T.Vector2(r,y)),n));
+  return mesh(group,leg,m,x,0,z);
 }
 function loop(group,m,x,y,z,rad,tube){
-  const o=mesh(group,new T.TorusGeometry(rad,tube,8,56),m,x,y,z);
+  const o=mesh(group,shared(['loop',rad,tube].join(),()=>new T.TorusGeometry(rad,tube,8,56)),m,x,y,z);
   o.rotation.x=Math.PI/2;
   return o;
 }
@@ -32,11 +39,44 @@ function arc(x,z,r,start,end,n=22){
   });
 }
 
+// One local mesh for each pocket shape, turned towards its own corner or side.
+function pocketNet(hole,reach){
+  // Sweep the two sets of helical threads into one indexed buffer. Each
+  // cross-section has four vertices, just like the original round strands.
+  const steps=18,positions=[],indices=[];
+  const tangent=new T.Vector3(),across=new T.Vector3(),out=new T.Vector3();
+  for(const dir of [-1,1])for(let i=0;i<16;i++){
+    const twist=dir*Math.PI*.95;
+    for(let j=0;j<=steps;j++){
+      const t=j/steps,a=i*Math.PI/8+t*twist,rad=hole*(1-.27*t);
+      const c=Math.cos(a),s=Math.sin(a),base=positions.length/3;
+      tangent.set(-.27*hole*c-rad*twist*s,-.196,reach-.27*hole*s+rad*twist*c).normalize();
+      across.set(c,0,s).cross(tangent).normalize();
+      out.crossVectors(tangent,across);
+      for(let k=0;k<4;k++){
+        const v=k%2?across:out,r=k<2?.0018:-.0018;
+        positions.push(rad*c+v.x*r,-.196*t+v.y*r,reach*t+rad*s+v.z*r);
+        if(j){
+          const prev=base+k-4,next=base+(k+1)%4-4;
+          indices.push(prev,prev+4,next,next,prev+4,next+4);
+        }
+      }
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
+
 function fittings(group,bed,m){
   const {L,W,hole}=bed,pi=Math.PI;
   const edge=plain('#1b110d'),pocket=plain('#060507'),black=plain('#110e0b');
   const twine=new T.MeshLambertMaterial({color:'#b89a68',side:T.DoubleSide});
-  const net=[];
+  const screw=new T.CylinderGeometry(.006,.006,.0015,16);
+  const throat=new T.CylinderGeometry(hole+.002,hole*.78,.147,48,1,true);
+  const base=new T.CylinderGeometry(hole,hole,.008,48);
+  const sideNet=pocketNet(hole,.077),cornerNet=pocketNet(hole,Math.SQRT2*.058);
   for(const sign of [-1,1]) {
     const middle=[[-.104,.064],[-.104,.158],[-.087,.164],[.087,.164],[.104,.158],[.104,.064]];
     const inside=arc(0,.047,hole+.009,.24,pi-.24);
@@ -47,15 +87,15 @@ function fittings(group,bed,m){
       plate(group,m.brass,[...outer,...inn].map(([x,z])=>[t*(L+x),sign*(W+z)]),.044,.108,.0035);
       for(const [x,z] of [[.086,.122],[L-.064,.116],[L+.116,-.064]]){
         const a=t*x,c=sign*(W+z);
-        mesh(group,new T.CylinderGeometry(.006,.006,.0015,16),m.bronze,a,.048,c);
+        mesh(group,screw,m.bronze,a,.048,c);
         block(group,edge,a,.049,c,.007,.0006,.0018,0).rotation.y=.46;
       }
     }
   }
   for(const {x,z} of bed.pockets){
     const side=!x, sx=Math.sign(x),sz=Math.sign(z);
-    mesh(group,new T.CylinderGeometry(hole+.002,hole*.78,.147,48,1,true),pocket,x,-.073,z);
-    mesh(group,new T.CylinderGeometry(hole,hole,.008,48),pocket,x,-.09,z);
+    mesh(group,throat,pocket,x,-.073,z);
+    mesh(group,base,pocket,x,-.09,z);
     loop(group,edge,x,-.003,z,hole,.004);
     // Raised leather facing only along the outer arc of each opening.
     const phi=side?(sz<0?pi:0):Math.atan2(sx,sz);
@@ -66,14 +106,7 @@ function fittings(group,bed,m){
     lip.rotation.order='YXZ'; lip.rotation.x=pi/2; lip.rotation.y=phi-pi/2+sweep/2;
     const toX=side?0:sx*.058,toZ=sz*(side?.077:.058);
     const attachY=-.066;
-    for(let dir of [-1,1]) for(let i=0;i<16;i++){
-      const pts=[];
-      for(let j=0;j<=9;j++){
-        const t=j/9,a=i*pi/8+t*dir*pi*.95,rad=hole*(1-.27*t);
-        pts.push(new T.Vector3(x+toX*t+rad*Math.cos(a),attachY-.196*t,z+toZ*t+rad*Math.sin(a)));
-      }
-      net.push(new T.TubeGeometry(new T.CatmullRomCurve3(pts),18,.0018,4,false));
-    }
+    mesh(group,side?sideNet:cornerNet,twine,x,attachY,z).rotation.y=phi;
     loop(group,m.bronze,x+toX,attachY-.197,z+toZ,hole*.78,.005);
     loop(group,edge,x+toX,attachY-.21,z+toZ,hole*.79,.009);
     const funnel=mesh(group,new T.CylinderGeometry(hole*.945,hole*.62,.198,24,1,true),pocket,x+toX*.5,attachY-.1,z+toZ*.5);
@@ -83,7 +116,6 @@ function fittings(group,bed,m){
       a.setZ(i,a.getZ(i)-toZ*a.getY(i)/.198);
     }
   }
-  mesh(group,mergeGeometries(net),twine);
 }
 
 function cushion(group,m,{path,ax,az},bed){
@@ -111,7 +143,7 @@ function cushion(group,m,{path,ax,az},bed){
 }
 function rails(group,bed,m){
   const {L,W}=bed;
-  const pearl=plain('#eedcaf');
+  const pearl=plain('#eedcaf'),diamond=new T.OctahedronGeometry(.008);
   for(const rail of bed.rails){
     cushion(group,m,rail,bed);
     const {ax,az}=rail, cross=ax!==0, s=cross?1:Math.sign(rail.path[0][0]);
@@ -129,7 +161,6 @@ function rails(group,bed,m){
     block(g,m.bronze,0,.0456,.15,len,.0006,.0016,0);
     for(let k=-1;k<=1;k++){
       const x=k*(cross?W/2:L/4);
-      const diamond=new T.OctahedronGeometry(.008);
       const d=mesh(g,diamond,pearl,x,.0455,.111);
       d.scale.set(.73,.16,1.38);
       if(bed.mode==='snooker')d.scale.set(.69,.15,.86);
@@ -138,7 +169,7 @@ function rails(group,bed,m){
 }
 function cabinet(group,bed,m){
   const {L,W}=bed, height=bed.mode==='eight'?.78:.822;
-  const dark=plain('#150f0c');
+  const dark=plain('#150f0c'),stud=new T.SphereGeometry(.016,18,12);
   block(group,dark,0,-.092,0,2*L-.055,.14,2*W-.055,.018);
   for(const sign of [-1,1]){
     for(const cross of [false,true]){
@@ -160,7 +191,7 @@ function cabinet(group,bed,m){
         for(const t of [-1,1]){
           const x=(len/2-.067)*t;
           block(b,m.dark,x,-.141,.092,.091,.086,.014,.007);
-          mesh(b,new T.SphereGeometry(.016,18,12),m.bronze,x,-.141,.097).scale.z=.49;
+          mesh(b,stud,m.bronze,x,-.141,.097).scale.z=.49;
         }
       }
     }

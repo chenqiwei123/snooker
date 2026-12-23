@@ -215,10 +215,12 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
+let sharedGrain;
 export function materials(bed) {
   const pool=bed.mode==='eight', {L,W}=bed;
-  const texture=grain();
-  const nums=canvasMap(1024,1024,(ctx,w,h)=>{
+  const texture=sharedGrain??=grain();
+  // Snooker balls have no number badges.
+  const nums=pool?canvasMap(1024,1024,(ctx,w,h)=>{
     ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
     ctx.fillStyle='white';ctx.textBaseline='middle';ctx.textAlign='center';
     for(let i=0;i<15;i++){
@@ -227,7 +229,7 @@ export function materials(bed) {
       ctx.fillText(i+1,x,y);
       if(i===5||i===8)ctx.fillRect(x-31,y+63,62,8);
     }
-  });
+  }):null;
   const rgb=c=>new T.Color(c).convertLinearToSRGB();
   const common={
     grain:texture,table:new T.Vector2(L,W),hole:bed.hole,baulk:bed.baulk-L,

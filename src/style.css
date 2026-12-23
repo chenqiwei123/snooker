@@ -1,4 +1,10 @@
 *{box-sizing:border-box}
+#opening{position:fixed;inset:0;z-index:10;display:grid;justify-items:center;align-content:center;gap:16px;background:radial-gradient(ellipse at 50% 60%,#10483c,#071614 75%);color:#dfebe8;font-size:14px;letter-spacing:2px}
+#opening strong{font:italic 950 clamp(32px,7vw,54px) "Arial Black",Arial,sans-serif;color:#fff;letter-spacing:-1.5px}
+#opening span{color:var(--gold)}
+#opening:after{content:"";width:128px;height:2px;background:linear-gradient(90deg,transparent,#efc887,transparent) no-repeat #ffffff21;background-size:50%;animation:breakoff 1.3s ease-in-out infinite alternate}
+@keyframes breakoff{from{background-position:0}to{background-position:100%}}
+@media(prefers-reduced-motion:reduce){#opening:after{animation:none;background-position:center}}
 :root{color-scheme:dark;--gold:#efc887;--fg:#f7f6f1;--edge:clamp(24px,3.2vw,76px);--glass:linear-gradient(150deg,rgba(44,43,40,.90),rgba(21,21,21,.94));--line:1px solid #ffffff23;--btn:linear-gradient(125deg,#fce1a7,#e8b568);--spin-x:50%;--spin-y:50%}
 body{margin:0;overflow:hidden;background:#100f0e;color:var(--fg);font-family:"Segoe UI","Microsoft YaHei",sans-serif;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
