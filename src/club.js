@@ -2,7 +2,7 @@ import {pool,player,groups,targetName,needCall,pocketName,over,label,cpu,default
 import {demonstration,describe} from './replay.js';
 import {title,task,lessons,reportCard,examLength} from './drills.js';
 import {guide} from './game.js';
-import {play,enable} from './audio.js';
+import {play,enable,compatible,setCompatible} from './audio.js';
 
 const $=id=>document.getElementById(id);
 const icon=name=>'<svg><use href="#'+name+'"/></svg>';
@@ -198,6 +198,9 @@ function route(g,r){
 function coach(g,event=g.match?.log.at(-1),voice=true){
   const d=g.drill,r=event?.report||g.report,m=g.match;
   let content='<h2>'+ (d?title(g,d.index):'助教复盘')+'</h2>';
+  content+='<div class="option voiceRow"><label>球声试听</label><div>'+
+    ['标准音效','兼容音效'].map((name,i)=>'<button data-act="effects'+i+'" aria-pressed="'+(compatible()===!!i)+'">'+name+'</button>').join('')+
+    '</div></div><small id="audioHint" role="status">听不到球声？点“兼容音效”试试。</small>';
   content+='<div class="option voiceRow"><label>中文报分</label><div>'+btn('toggleVoice',voice?'已开启':'已关闭')+btn('listenVoice','试听裁判')+'</div></div><small id="voiceHint"></small>';
   if(r?.start)content+=btn('film'+(event?.shot??''),icon('history')+' 回放'+(event?'第 '+event.shot+' 杆':'上一杆')+' · '+describe(r),'demo');
   if(d){
@@ -295,6 +298,15 @@ export class Club {
     if(a.startsWith('frame')){
       const m=book.frames[+a.slice(5)];
       return this.show('<h2>'+m.mode+' · '+player(m,m.winner)+'获胜</h2><p>'+m.date+' · '+m.reason+' · 局数 '+m.frames.join(' 比 ')+'</p>'+stats(m)+log(m),'scores');
+    }
+    if(a==='effects0'||a==='effects1'){
+      this.action('soundOn');
+      const compat=a==='effects1';
+      document.querySelectorAll('[data-act^="effects"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.act===a));
+      $('audioHint').textContent=compat?'试听兼容音效 · 碰球':'试听标准音效 · 碰球';
+      setCompatible(compat);
+      play('ball',3.2,0,0,0,0,pool(g));
+      return;
     }
     if(a==='toggleVoice'){
       this.announcer.set(!this.announcer.enabled);

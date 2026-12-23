@@ -38,10 +38,17 @@ export function feedback(g){
 export class Announcer{
   constructor(unavailable){
     this.unavailable=unavailable;
-    this.synth=globalThis.speechSynthesis;
+    try{this.synth=globalThis.speechSynthesis;}catch{}
     this.enabled=true;
     try{this.enabled=localStorage.getItem('cuecraft-voice')!=='off';}catch{}
-    this.synth?.getVoices();
+    try{this.synth?.getVoices();}catch{}
+  }
+  resume(){
+    if(!this.enabled)return;
+    try{
+      if(!this.synth)this.synth=globalThis.speechSynthesis;
+      if(this.synth?.paused)this.synth.resume();
+    }catch{}
   }
   set(value){
     this.enabled=value;
@@ -49,17 +56,19 @@ export class Announcer{
     if(!value)this.stop();
   }
   stop(){
-    if(this.current){this.current=null;this.synth.cancel();}
+    if(this.current){this.current=null;try{this.synth.cancel();}catch{}}
   }
   speak(text,preview=false,display=()=>{}){
     this.stop();
     if(!text||!this.enabled)return;
     const fail=()=>{if(!this.warned||preview)this.unavailable();this.warned=true;};
+    this.resume();
     if(!this.synth||!globalThis.SpeechSynthesisUtterance)return fail();
-    const voices=this.synth.getVoices().filter(v=>/^zh([-_](CN|Hans|SG|TW)|$)/i.test(v.lang));
+    let voices=[],line;
+    try{voices=this.synth.getVoices().filter(v=>/^zh([-_](CN|Hans|SG|TW)|$)/i.test(v.lang));}catch{}
     const priority=v=>(/^zh[-_](CN|Hans)/i.test(v.lang)?4:0)+(v.localService?2:0)+(v.default?1:0);
     const voice=voices.sort((a,b)=>priority(b)-priority(a))[0];
-    const line=new SpeechSynthesisUtterance(text);
+    try{line=new SpeechSynthesisUtterance(text);}catch{return fail();}
     line.lang=voice?.lang||'zh-CN';
     if(voice)line.voice=voice;
     line.rate=1.02;line.pitch=.96;line.volume=.84;

@@ -5,6 +5,15 @@
 .log button.saved small,.log button.saved b{white-space:nowrap}
 .tools #analysis{width:auto;padding:0 15px;border-radius:30px;gap:8px;font-size:14px;color:var(--gold)}
 .tools #analysis:hover{border-color:#e9be7b80}
+.tools #sound.unlock{width:auto;gap:5px;padding:0 10px;border-radius:24px;background:var(--btn);color:#25190b;font-weight:600;font-size:13px}
+#sound.unlock svg{width:17px}
+@media(max-width:405px) and (orientation:portrait){
+  header:has(#sound.unlock) .identity strong{display:none}
+}
+@media(max-width:360px) and (orientation:portrait){
+  #sound.unlock svg{display:none}
+}
+#panel #audioHint{display:block;margin:-6px 0 14px;color:#eec27c}
 #clubBar{position:fixed;top:clamp(85px,10.7vh,134px);left:50%;transform:translateX(-50%);max-width:99vw;z-index:1}
 #lobby,#scoreBar,.scoreButton,.seat,.option,.option>div,.menu,.hot,.audition,.rowChips,#tabs,.backlinks,.saved,.log>div,.testRows>div,.meterRow{display:flex;align-items:center}
 #lobby{gap:24px;justify-content:center}

@@ -22,7 +22,7 @@ let preference=true,cinema,auto=true;
 try{auto=localStorage.getItem('cuecraft-auto')!=='off';}catch{}
 const announcer=new Announcer(()=>{
   const hint=$('voiceHint');
-  if(hint)hint.textContent='设备未能播放中文语音，请检查中文语音包。';
+  if(hint)hint.textContent='当前环境无法播放中文报分，请检查设备中文语音或在系统浏览器打开。';
   else $('sound').title='中文语音不可用，已保留文字提示';
 });
 function speak(text){if(sound)announcer.speak(text);}
@@ -52,6 +52,71 @@ function notify(text){
   timer=setTimeout(()=>$('toast').style.opacity=0,2850);
 }
 function icon(button,id){$(button).querySelector('use').setAttribute('href','#'+id);}
+function listenForSound(){
+  const button=$('sound'),label=button.querySelector('span');
+  let wechat=/MicroMessenger/i.test(navigator.userAgent)||!!window.WeixinJSBridge;
+  let interacted=false,previousSession;
+  function show(prompt=''){
+    label.textContent=prompt;label.hidden=!prompt;
+    button.classList.toggle('unlock',!!prompt);
+    button.title=prompt||(sound?'关闭音效':'开启音效');
+    button.setAttribute('aria-label',prompt||'音效');
+    button.setAttribute('aria-pressed',sound&&!prompt);
+    icon('sound',sound?'audio':'mute');
+  }
+  function session(active){
+    // Use the media volume on supported WeChat WebViews, only after user interaction.
+    try{
+      const s=navigator.audioSession;
+      if(!wechat||!s)return;
+      if(active&&previousSession==null){
+        previousSession=s.type;s.type='playback';
+      }else if(!active&&previousSession!=null){
+        s.type=previousSession;previousSession=undefined;
+      }
+    }catch{}
+  }
+  audio.observe(state=>{
+    if(!sound)return;
+    const blocked=state==='blocked',hint=$('audioHint');
+    show(blocked?'恢复声音':'');
+    if(hint&&blocked)hint.textContent='播放被阻止，请再点一次兼容音效，或从微信菜单在浏览器打开。';
+    if(hint&&state==='media'&&!audio.compatible())hint.textContent='标准音效不可用，已尝试兼容播放。';
+  });
+  function resume(){
+    if(sound&&interacted&&!document.hidden){
+      session(true);audio.recover();announcer.resume();
+    }
+  }
+  function activate(e){
+    if(!sound||button.contains(e.target)||e.repeat)return;
+    interacted=true;resume();
+  }
+  for(const event of ['touchend','pointerup','click','keydown']){
+    document.addEventListener(event,activate,{capture:true,passive:true});
+  }
+  function bridgeReady(){
+    wechat=true;
+    if(!interacted&&sound)show('开启声音');
+    else resume();
+  }
+  document.addEventListener('WeixinJSBridgeReady',bridgeReady);
+  if(wechat)bridgeReady();
+  const pause=()=>{audio.pause();session(false);};
+  document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
+  window.addEventListener('pagehide',pause);
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('focus',resume);
+  button.onclick=e=>{
+    sound=!label.hidden||!sound;interacted=true;
+    show();session(sound);
+    if(!sound){audio.mute();announcer.stop();return;}
+    audio.enable();announcer.resume();
+    if(!e.isTrusted)return; // The coach already has a specific audition to play.
+    if(wechat)notify('试听碰球声 · 听不到时可在助教里选“兼容音效”');
+    audio.play('ball',3.2,0,0,0,0,pool(game));
+  };
+}
 function ready(){
   const m=game.match,d=game.drill;
   const free=!m&&!d;
@@ -426,6 +491,7 @@ function centerLook(wide=false){
   schedule();
 }
 function listen(){
+  listenForSound();
   $('method').onclick=toggleMethod;
   const bar=$('strokeBar');
   bar.onpointerdown=startStroke;bar.onpointermove=moveStroke;
@@ -528,11 +594,6 @@ function listen(){
   for(const mode of Object.keys(games))$(mode).onclick=()=>change(mode);
   $('assist').onclick=()=>{
     preference=!preference;ready();schedule();
-  };
-  $('sound').onclick=()=>{
-    sound=!sound;if(sound)audio.enable();else{audio.mute();announcer.stop();}
-    icon('sound',sound?'audio':'mute');$('sound').title=sound?'关闭音效':'开启音效';
-    $('sound').setAttribute('aria-pressed',sound);
   };
   $('help').onclick=()=>{
     $('stats').textContent=(game===games.eight?'中式八球':'斯诺克')+'　·　已击 '+game.shots+' 杆';
