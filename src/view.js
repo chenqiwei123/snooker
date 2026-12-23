@@ -2,6 +2,8 @@ import * as T from 'three';
 import { materials,canvasMap } from './materials.js';
 import { mesh,plain,makeTable } from './table.js';
 import { guide,clamp } from './game.js';
+import {tipGap} from './stroke.js';
+import { bridge,shaft,stanceCamera,lines } from './stance.js';
 import { room } from './room.js';
 
 const up=new T.Vector3(0,1,0);
@@ -181,7 +183,7 @@ export class View {
       });
       const shadow=mesh(root,new T.PlaneGeometry(1,.052).rotateX(-half).translate(.5,0,0),
         new T.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.53,depthWrite:false}));
-      this.tables.set(game,{root,balls:putBalls(root,game,m),cue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root)});
+      this.tables.set(game,{root,balls:putBalls(root,game,m),cue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root),hand:bridge(root),trails:lines(root)});
     }
     for(const [g,t] of this.tables)t.root.visible=g===game;
     this.active=this.tables.get(game);
@@ -192,12 +194,13 @@ export class View {
     this.renderer.setSize(innerWidth,innerHeight,false);
   }
   preset(mode){
-    this.mode=mode;this.zoom=1;
+    this.mode=mode;this.zoom=1;this.fixed=null;this.bend=null;this.gaze={yaw:0,tilt:0,wide:false};
     this.azimuth=0;
     this.pitch=mode==='top'?half:mode==='cue'?.235:.913;
     this.focus=v3(0,0,0);
   }
   orbit(dx,dz){
+    if(this.fixed){this.look(dx,dz);return;}
     if(this.mode==='cue')this.preset('free');
     this.mode='free';
     this.azimuth-=dx*.007;
@@ -208,26 +211,49 @@ export class View {
     return this.ray.ray.intersectPlane(new T.Plane(up,-this.game.bed.r),v3());
   }
   magnify(factor,x,y){
+    if(this.fixed){
+      this.zoom=clamp(this.zoom*factor,this.gaze.wide?1:.53,2.6);
+      return;
+    }
     const z=this.zoom, p=this.world(x,y);
-    this.zoom=clamp(z*factor,1,3.5);
+    this.zoom=clamp(z*factor,1,this.mode==='cue'?1.68:3.5);
     if(!p||this.mode==='cue')return;
     if(this.zoom>z)this.focus.lerp(p,1-z/this.zoom);
     else this.focus.multiplyScalar((this.zoom-1)/(z-1||1));
     const {L,W}=this.game.bed;
     this.focus.x=clamp(this.focus.x,-L,L);this.focus.z=clamp(this.focus.z,-W,W);
   }
-  frame(){
+  lower(){
+    this.preset('cue');
+    this.bend=performance.now();
+  }
+  lock(spin){
+    this.fixed=shaft(this.game,spin);
+  }
+  look(dx,dy){
+    const radians=clamp(this.camera.fov*Math.PI/180/this.height,.0012,.004);
+    this.gaze.yaw-=dx*radians*1.8;
+    this.gaze.tilt=clamp(this.gaze.tilt-dy*radians*1.35,-.18,1.26);
+  }
+  center(wide=false){
+    this.gaze={yaw:0,tilt:0,wide};
+    this.zoom=1;
+  }
+  listener(x,z){
+    const p=v3(x,.028,z).applyMatrix4(this.camera.matrixWorldInverse);
+    return {pan:clamp(p.x/(this.mode==='cue'?Math.max(.6,-p.z*.6):1.85),-.9,.9),
+      gain:this.mode==='cue'?1.1/(1+Math.max(0,-p.z-.63)*.21):.91};
+  }
+  frame(pose){
     const {width:w,height:h,camera:c,game,mode}=this;
     const {L,W,r}=game.bed, portrait=h>w,vertical=h>w*1.38;
     c.aspect=w/h;
     c.up.copy(up);
     if(mode==='cue'){
-      const dx=Math.cos(game.angle),dz=Math.sin(game.angle);
-      const {x,z}=game.cue;
-      c.position.set(x-.69*dx,.235,z-.69*dz);
-      c.lookAt(x+dx*.93,r,z+dz*.93);c.fov=42/this.zoom;
-      c.updateProjectionMatrix();
-      c.updateMatrixWorld();
+      const t=this.bend==null?1:clamp((performance.now()-this.bend)/530,0,1);
+      if(t>=1)this.bend=null;
+      stanceCamera(c,pose,this.zoom,t,this.gaze);
+      this.units=.0015;
       return;
     }
     const a=this.azimuth+(vertical?half:0),b=this.pitch,D=mode==='top'?L*13:L*3.25;
@@ -253,9 +279,12 @@ export class View {
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     this.units=D/f;
   }
-  draw({power,spin,assist,stroke=0,placing=false,returning=null,waiting=false}){
-    const {game,active:t,camera}=this;
-    this.frame();
+  draw({power,spin,assist,stroke=0,placing=false,returning=null,waiting=false,movie=null}){
+    const {active:t,camera}=this;
+    const game=movie?.game||this.game;
+    const pose=this.fixed||shaft(game,spin);
+    this.frame(pose);
+    t.trails(movie,this.units);
     const {r,L,W}=game.bed;
     game.balls.forEach((b,i)=>{
       const {ball,shadow}=t.balls[i];
@@ -277,32 +306,36 @@ export class View {
       t.glove.position.y+=r*.8+Math.max(0,progress-.8)*.94;
       t.glove.material.opacity=clamp((1-progress)*7,0,1);
     }
-    const {x,z}=game.cue,dx=Math.cos(game.angle),dz=Math.sin(game.angle);
-    const visible=!game.moving&&!placing&&!waiting&&!returning;
+    const {x,z,dx,dz,a,side,y,rise,edge,contact,distance,handX,handZ,clear}=pose;
+    const active=!movie&&!game.moving&&!placing&&!waiting&&!returning&&!this.fixed;
+    const age=game.report?.time??0;
+    const follow=this.fixed&&!this.gaze.wide&&!this.fixed.spectating&&age<.84&&(game.moving||movie);
+    const visible=!!(active||follow);
+    t.hand.visible=!!(visible&&clear&&this.mode==='cue');
     t.cue.visible=t.shadow.visible=visible;
     if(visible){
-      const pull=r+.033+(power/100)*.053+stroke;
-      const side=spin.x*r*.69;
-      const y=r+spin.y*r*.69;
-      const edge=Math.min((L+Math.sign(dx)*x)/Math.abs(dx),(W+Math.sign(dz)*z)/Math.abs(dz));
-      let rise=clamp((.058-y)/(edge+.04),.052,.45);
-      for(const b of game.balls.slice(1)){
-        if(b.down)continue;
-        const range=(x-b.x)*dx+(z-b.z)*dz;
-        if(range>.04&&range<1.45&&Math.abs((x-b.x)*dz-(z-b.z)*dx-side)<r+.012)
-          rise=Math.max(rise,Math.min(.72,(2*r+.012-y)/range));
+      let pull=contact+tipGap(power)+stroke;
+      if(follow){
+        const forward=Math.min(1,age/.117);
+        const through=Math.min(.025+game.report.power*.00077,Math.max(0,edge-.04));
+        pull=contact-through*forward*(2-forward)+.45*Math.max(0,(age-.39)/.45)**2;
       }
-      t.cue.position.set(x-dx*pull-dz*side,y+rise*(pull-r),z-dz*pull+dx*side);
+      const lift=follow?.11*Math.max(0,(age-.49)/.35)**2:0;
+      t.cue.position.set(x-dx*pull-dz*side,y+rise*(pull-contact)+lift,z-dz*pull+dx*side);
       t.cue.quaternion.setFromUnitVectors(v3(1,0,0),v3(-dx,rise,-dz).normalize());
       t.shadow.position.set(t.cue.position.x+.004,.0008,t.cue.position.z+.011);
-      t.shadow.rotation.y=Math.PI-game.angle;
+      t.shadow.rotation.y=Math.PI-a;
       t.shadow.scale.x=Math.max(.001,Math.min(1.45,edge-pull));
+      if(t.hand.visible){
+        t.hand.position.set(handX,0,handZ);
+        t.hand.rotation.y=-a;
+        t.hand.scale.y=clamp((y+rise*(distance-contact))/.045,.75,1.36);
+      }
     }
-    t.line(visible&&assist,camera,this.mode==='cue'?.0015:this.units);
+    t.line(active&&assist,camera,this.units);
     this.renderer.render(this.scene,camera);
   }
-  roll(dt){
-    const {game}=this;
+  roll(dt,game=this.game){
     for(let i=0;i<game.balls.length;i++){
       const b=game.balls[i];
       if(!b.down && b.id && (b.rx||b.rz||b.spin)){

@@ -1,0 +1,81 @@
+import {pool,over,groups} from './rules.js';
+
+const seat=(m,t=m.turn)=>m.kind==='cpu'?(t?'电脑':'你'):t?'二号选手':'一号选手';
+const win=m=>seat(m,m.winner)+(over(m)?'赢得比赛':'赢得本局');
+export function opening(m){return '第'+m.number+'局，'+seat(m)+'开球。';}
+export function verdict(g,event){
+  const m=g.match;
+  if(!event)return seat(m)+'认输，'+win(m)+'。';
+  const {foul,points,turn,penalty}=event;
+  const next='请'+seat(m)+'击球',words=[];
+  if(foul){
+    words.push('犯规',foul.replace('黑 8','黑八'));
+    if(!pool(g))words.push(seat(m,1-turn)+'加'+penalty+'分');
+    else if(m.winner==null)words.push(m.hand==='line'?'线后自由球':'自由球');
+  }else if(!pool(g)&&points)words.push('单杆'+m.run+'分');
+  else if(pool(g)&&event.assigned)words.push(seat(m,turn)+'打'+groups[m.groups[turn]]);
+  else if(pool(g)&&m.returns.includes(g.balls.findIndex(b=>b.id===8)))words.push('黑八复位');
+  else if(pool(g)&&points&&m.winner==null)words.push('进'+points+'球，继续击球');
+  if(m.winner!=null){
+    if(!pool(g))words.push(m.score.join('比'));
+    words.push(win(m));
+  }else if(m.tiebreak)words.push('平分，重摆黑球',next);
+  else if(!points)words.push(next);
+  return words.join('，')+'。';
+}
+export function feedback(g){
+  const r=g.report,d=g.drill;
+  if(r.pots.some(e=>!e.i))return '母球落袋。';
+  if(d){
+    if(d.result?.success)return d.zone?'进球，走位到位。':'挑战成功。';
+    if(d.result?.pot&&d.result.hit&&d.zone)return '球进了，母球没有停在圈内。';
+    if(!d.done)return '已连进'+d.stage+'球。';
+    return !r.first?'没有碰到目标球。':r.first!==d.target?'首碰球错误。':'本次未完成。';
+  }
+  if(g.potted===g.balls.length-1)return '清台。共用'+g.shots+'杆。';
+  return r.pots.length?'进'+r.pots.length+'球。':'';
+}
+export class Announcer{
+  constructor(unavailable){
+    this.unavailable=unavailable;
+    this.synth=globalThis.speechSynthesis;
+    this.enabled=true;
+    try{this.enabled=localStorage.getItem('cuecraft-voice')!=='off';}catch{}
+    this.synth?.getVoices();
+  }
+  set(value){
+    this.enabled=value;
+    try{localStorage.setItem('cuecraft-voice',value?'on':'off');}catch{}
+    if(!value)this.stop();
+  }
+  stop(){
+    if(this.current){this.current=null;this.synth.cancel();}
+  }
+  speak(text,preview=false,display=()=>{}){
+    this.stop();
+    if(!text||!this.enabled)return;
+    const fail=()=>{if(!this.warned||preview)this.unavailable();this.warned=true;};
+    if(!this.synth||!globalThis.SpeechSynthesisUtterance)return fail();
+    const voices=this.synth.getVoices().filter(v=>/^zh([-_](CN|Hans|SG|TW)|$)/i.test(v.lang));
+    const priority=v=>(/^zh[-_](CN|Hans)/i.test(v.lang)?4:0)+(v.localService?2:0)+(v.default?1:0);
+    const voice=voices.sort((a,b)=>priority(b)-priority(a))[0];
+    const line=new SpeechSynthesisUtterance(text);
+    line.lang=voice?.lang||'zh-CN';
+    if(voice)line.voice=voice;
+    line.rate=1.02;line.pitch=.96;line.volume=.84;
+    this.current=line;
+    line.onstart=()=>{if(this.current===line)display('正在播放 · '+text);};
+    line.onend=()=>{
+      if(this.current!==line)return;
+      this.current=null;
+      display('试听完成 · '+(voice?.name||'设备默认中文语音'));
+    };
+    line.onerror=()=>{if(this.current===line){this.current=null;fail();}};
+    try{
+      this.synth.speak(line);
+      if(preview)setTimeout(()=>{
+        if(this.current===line&&!this.synth.speaking){this.stop();fail();}
+      },5500);
+    }catch{line.onerror();}
+  }
+}

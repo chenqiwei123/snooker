@@ -148,6 +148,7 @@ export class Practice {
     Object.assign(this.cue,{vx,vz,rx:vx*top*1.28,rz:vz*top*1.28,spin:side*v*.97});
     this.moving=true;
     this.report={power,side,top,v,angle:this.angle,time:0,first:0,cut:null,impact:0,
+      mode:this.bed.mode,start:this.balls.map(b=>b.down?null:[b.x,b.z,b.spin]),
       pots:[],rails:[],distance:0,contacts:0,peak:0,path:[],target:[]};
     track(this.report.path,this.cue);
     this.sound?.('cue',v,this.cue.x,Math.hypot(side,top)*v,this.cue.z,0);
@@ -239,6 +240,7 @@ export class Practice {
           const tangent=ux*nz-uz*nx;
           if(!i&&!record.first){
             record.first=j;record.cut=Math.atan2(Math.abs(tangent),speed)*180/Math.PI;
+            record.firstTime=record.time;record.rollAtHit=a.rx*nx+a.rz*nz;
             record.impact=speed;
             track(record.target,b,true);
           }

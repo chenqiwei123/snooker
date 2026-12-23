@@ -10,7 +10,12 @@ export const lessons=[
   ['直线定杆','走位','让母球在接触时接近滑行、不带明显前后旋。短距离可以稍打低一点，观察白球是否停在圆内。'],
   ['高杆跟进','走位','击点上移，让母球在碰撞后继续向前滚。目标是进球后把白球送入前方的金圈。'],
   ['低杆拉回','走位','近距离击打母球下部，保留后旋到撞球时。目标是把白球拉回后方金圈。'],
-  ['连续清台','衔接','先找最后一球的进攻线，再反推前一杆母球的落点。进一颗之前，先想好下一颗。']
+  ['连续清台','衔接','先找最后一球的进攻线，再反推前一杆母球的落点。进一颗之前，先想好下一颗。'],
+  ['切球定分离线','滑行','首碰时保留滑行，看白线与金线近似垂直。再调高击点，观察白球怎样向前弯。'],
+  ['一库翻袋','翻袋','先找目标球的碰库点，再倒推出杆方向。库边会吸收速度，反弹角会有变化。'],
+  ['借球传进','组合球','先看远球到袋口的线，再从接触点往回找近球的方向。看金线怎样接上青线。'],
+  ['加塞一库解球','解球','直线被挡，先让白球吃一库。看侧旋怎样改变反弹方向，再回到中杆用相同力度和瞄准试一次。'],
+  ['长距离拉回','强低杆','用低击点和短的母球行程保留后旋。正撞后白球先减速再回拉，留意它经过起点、进入金圈的时机。']
 ];
 export function title(g,k){
   return k===8?(pool(g)?'三球清台':'清彩六球'):lessons[k][0];
@@ -23,6 +28,36 @@ export function setup(g,index,exam=false,results=[],attempt=1){
   const p=index===4?4:5,bag=pockets[p],k=index;
   const d=g.drill={index,exam,results,attempt,done:false,hinted:false,p,stage:0,info:'',target:s?1:7};
   for(const ball of g.balls.slice(1))ball.down=true;
+  if(k>=9){
+    const obj=g.balls[d.target],second=g.balls[d.target+1];
+    const place=(b,p)=>Object.assign(b,p,{down:false});
+    const set=(angle,power,top=0,side=0)=>{d.solution={angle,power,top,side};g.angle=angle+.033;};
+    if(k===9||k===13){
+      place(obj,offset(bag,.79,-.58));
+      const ghost=offset(obj,.79,-2*r);
+      if(k===9){
+        const a=.79-Math.PI/6;
+        place(g.cue,offset(ghost,a,-.41));set(a,s?38:45,-.258);
+      }else{
+        place(g.cue,offset(ghost,.79,-.21));set(.79,s?35:42,-.80);
+        d.zone={...offset(ghost,.79,s?-.69:-.86),r:.13};
+      }
+    }else if(k===10){
+      place(obj,{x:.25*L,z:-.23*W});
+      place(g.cue,{x:obj.x-.60,z:obj.z+.45});set(s?-.606:-.6041,60,-.18);
+    }else if(k===11){
+      place(second,offset(bag,.70,-.32));
+      place(obj,offset(offset(second,.70,-2*r),.37,-.42));
+      place(g.cue,offset(offset(obj,.37,-2*r),.13,-.50));set(.13,37);
+      d.final=d.target+1;
+    }else if(k===12){
+      place(obj,offset(bag,1.02,-.62*W));
+      place(g.cue,{x:-.03*L,z:.23*W});
+      place(second,{x:(obj.x+g.cue.x)/2,z:(obj.z+g.cue.z)/2});
+      set(s?-1.0912:-1.1292,63,0,.60);
+    }
+    return d;
+  }
   if(k===8){
     d.order=s?[1,2,5]:colors.slice();
     d.target=d.order[0];
@@ -62,6 +97,11 @@ export function setup(g,index,exam=false,results=[],attempt=1){
 }
 export function task(g){
   const d=g.drill;
+  const pocket=pocketName(d.p)+'袋';
+  if(d.index===9)return '目标球进'+pocket+'，首碰时白球接近滑行。';
+  if(d.index===10)return '让目标球碰一次库后进'+pocket+'。';
+  if(d.index===11)return '先碰近球，借它将远球传进'+pocket+'。';
+  if(d.index===12)return '白球先碰一次库，绕过障碍把远球打进'+pocket+'。';
   if(d.order)return (pool(g)?'按 1、10、8 号顺序进球':'按黄、绿、棕、蓝、粉、黑顺序进球')+'，不中断。';
   return '把目标球打进'+pocketName(d.p)+'袋'+(d.zone?'，白球停在金圈内。':'。');
 }
@@ -69,16 +109,19 @@ export function assess(g){
   const d=g.drill,r=g.report;
   if(d.done)return;
   const hit=r.first===d.target,scratch=r.pots.some(e=>!e.i);
-  const pot=r.pots.some(e=>e.i===d.target&&(d.p===-1||e.p===d.p));
+  const pot=r.pots.some(e=>e.i===(d.final??d.target)&&(d.p===-1||e.p===d.p));
   const error=d.zone?dist(g.cue,d.zone):0;
   const line=d.solution?Math.atan2(Math.sin(r.angle-d.solution.angle),Math.cos(r.angle-d.solution.angle))*180/Math.PI:0;
   const valid=hit&&pot&&!scratch&&r.pots.length===1;
-  const success=valid&&(!d.zone||error<=d.zone.r);
+  const miss=d.index===9&&Math.abs(r.rollAtHit)>.14?'首碰时还有明显前旋或后旋，微调击点。':
+    d.index===10&&r.rails.filter(e=>e.i===d.target).length!==1?'目标球需要恰好碰一次库。':
+    d.index===12&&r.rails.filter(e=>!e.i&&!e.after).length!==1?'白球需要先碰一次库再碰目标球。':'';
+  const success=valid&&!miss&&(!d.zone||error<=d.zone.r);
   const side=line>0?'逆时针':'顺时针';
   const tip=Math.abs(line)>.12?'尝试将出杆方向'+side+'微调 '+Math.abs(line).toFixed(1)+'°。':'方向接近参考线，试着改变力度。';
   let info=scratch?'母球落袋，试着减力或改变击点。':!hit?(r.first?'首碰球错误。':'没有碰到目标球。')+(d.order?'':tip):
     !pot?(d.order?'进攻未果，检查下一杆的走位。':tip):r.pots.length!==1?'多颗球同时落袋，请按顺序单独打进。':
-    !success?'白球距圈心 '+Math.round(error*100)+' cm。调整击点或力度。':d.zone?'进球并完成走位！':'目标球入袋！';
+    miss?miss:!success?'白球距圈心 '+Math.round(error*100)+' cm。调整击点或力度。':d.zone?'进球并完成走位！':'目标球入袋！';
   if(d.order&&success){
     d.stage++;
     if(d.stage<d.order.length){

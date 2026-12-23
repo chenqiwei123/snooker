@@ -60,6 +60,10 @@
     </div>
     <div id="scoreBar" hidden></div>
   </div>
+  <div id="miniTable" hidden>
+    <canvas id="map" width="480" height="256" aria-label="实时球位图"></canvas>
+    <small>点球位，从出杆处看过去</small>
+  </div>
   <div id="toast" role="status"></div>
   <footer>
     <div class="english">
@@ -67,20 +71,37 @@
         <div class="orb"><i></i></div>
         <div class="spinLabel"><small>击点</small><span id="spinName">中杆</span><svg><use href="#chev"/></svg></div>
       </button>
+      <button id="stance" title="趴台瞄准 (V)"><svg><use href="#hit"/></svg><span>趴台</span></button>
       <aside id="spinPanel" hidden>
         <b>母球击点</b>
         <div class="orb" id="pad" aria-label="拖动选择击点"><i></i></div>
         <button id="center">回到中心</button>
       </aside>
     </div>
+    <div id="observe" hidden>
+      <button id="straight" title="回到出杆方向"><svg><use href="#cross"/></svg>原方向</button>
+      <span id="hitPower"></span><span>拖动看球</span>
+      <button id="wide" aria-pressed="false" title="保持低机位，收进四个角袋">低位全台</button>
+    </div>
     <div class="powerBox">
       <div class="meter">
-        <label for="power">力度 <output for="power" id="percent">65%</output></label>
+        <div class="method">
+          <label for="power">力度 <output for="power" id="percent">65%</output></label>
+          <span id="backLabel" hidden>回拉 <b id="length">0 cm</b></span>
+          <button id="method" title="切换击球方式 (M)" aria-pressed="false">⇄ 手动运杆</button>
+        </div>
+        <div id="runner" hidden>
+          <small id="actionNote">向左回拉，再向右推过金线</small>
+          <div id="strokeBar" role="group" aria-label="运杆力度条" aria-describedby="actionNote">
+            <i class="rail"></i><i id="load"></i><i id="gate"></i><i id="handle"></i>
+          </div>
+        </div>
         <div class="level"><div class="ticks"></div><input id="power" type="range" min="1" max="100" value="65" aria-label="击球力度"></div>
       </div>
       <button id="shoot"><svg><use href="#hit"/></svg><span>击球</span></button>
     </div>
     <div class="actions">
+      <button id="watch" title="回放上一杆 (B)" hidden><svg><use href="#history"/></svg><span>回放</span></button>
       <button id="camera" title="切换视角 (C)" aria-expanded="false"><svg><use href="#cam"/></svg><span>视角</span></button>
       <button id="assist" title="开关辅助线 (G)" aria-pressed="true"><svg><use href="#cross"/></svg><span>辅助线</span></button>
       <button id="undo" title="撤销上一杆 (Z)"><svg><use href="#return"/></svg><span>撤销</span></button>
@@ -88,23 +109,43 @@
       <aside id="cameraPanel" hidden>
         <button data-view="free" aria-pressed="true">全桌视角</button>
         <button data-view="top">俯视球桌</button>
-        <button data-view="cue">沿杆瞄准</button>
+        <button data-view="cue">趴台瞄准</button>
+        <button id="auto" aria-pressed="true">自动趴台 · 开</button>
       </aside>
     </div>
     <div class="tips">
-      <span><svg><use href="#left"/></svg>左键瞄准</span><span><svg><use href="#right"/></svg>右键旋转</span><span><svg><use href="#wheel"/></svg>滚轮缩放</span><span><kbd>Space</kbd>击球</span>
+      <span><svg><use href="#left"/></svg>左键瞄准</span><span><svg><use href="#right"/></svg>右键旋转</span><span><svg><use href="#wheel"/></svg>滚轮缩放</span><span><kbd>V</kbd>趴台</span><span id="modeTip"><kbd>Space</kbd>击球</span>
     </div>
   </footer>
+  <section id="cinema" aria-label="球路回放" hidden>
+    <div id="reelTop">
+      <button id="leave" title="退出回放 (Esc)"><svg><use href="#close"/></svg>返回</button>
+      <div><div id="filmTitle"></div><small id="filmData"></small></div>
+      <button id="angle">沿杆看</button>
+    </div>
+    <div id="reelBottom">
+      <div id="comment"></div>
+      <div class="transport">
+        <div id="seek"><input id="time" type="range" min="0" max="1000" value="0" aria-label="回放进度"><i id="mark"></i></div>
+        <div class="controls">
+          <button id="pause">暂停</button><span id="seconds"></span>
+          <button id="speed">1×</button><button id="contact">首碰</button>
+          <button id="repeat">重播</button><button id="copyShot">我来练</button>
+        </div>
+      </div>
+    </div>
+  </section>
   <dialog id="instructions">
     <button id="dismiss" aria-label="关闭"><svg><use href="#close"/></svg></button>
     <h2>操作说明</h2>
     <p>两张球桌各自保留进度。点击“开始对战”选择对手和赛制，点击“球形训练”跟助教学走位。</p>
     <dl>
-      <dt>瞄准</dt><dd>点击或拖动台面，方向键微调。沿杆视角下左右拖动调整方向。</dd>
+      <dt>瞄准</dt><dd>点击或拖动台面，方向键微调。点“趴台”或按 V 后左右拖动，出杆后保持视线，拖动转头、滚轮或双指缩放。双击台面回到出杆方向。“低位全台”从库后看四角，点球位图可转头看选中的位置。点“起身”回全桌。</dd>
       <dt>击球</dt><dd>拖动力度条，点击击球或按空格。点击左下角母球可调整高低杆与侧旋。</dd>
+      <dt>手动运杆</dt><dd>点力度下方的切换键或按 M，按住滑块左拉，可以来回试杆。向右送过金线即出杆。拉得越长，阻尼越大。送得越快，击球越强。过线前松手取消。</dd>
       <dt>摆球</dt><dd>自由练习可拖动白球，按 Z 撤销，按 R 重摆。比赛时按裁判提示在指定区域摆球。</dd>
-      <dt>复盘</dt><dd>按 A 查看上一杆的切球角度、碰撞速度和助教建议。测评中不提供瞄准提示。</dd>
-      <dt>视角</dt><dd>右键拖动旋转，滚轮缩放。触屏用双指旋转或缩放。按 C 切换视角。</dd>
+      <dt>复盘</dt><dd>按 B 回放上一杆，点“首碰”定格。按 A 查看数据、试听裁判报分。球形训练里可以看高手杆法并跟练。</dd>
+      <dt>视角</dt><dd>右键拖动旋转，滚轮缩放。触屏用双指旋转或缩放。按 C 切换视角。视角菜单可关闭全桌出杆时的自动趴台。</dd>
       <dt>快捷键</dt><dd>G 辅助线　F 全屏　H 操作说明</dd>
     </dl>
     <div id="stats"></div>

@@ -1,4 +1,9 @@
-let context,output,master,voices=0,epoch=0,lastHit=-1;
+let context,output,master,voices=0,epoch=0,lastHit=-1,bank;
+// Five isolated mono attacks. The build embeds the 48 kHz PCM for offline play.
+export function installPCM(bytes){
+  bank=new Int16Array(Uint8Array.from(bytes).buffer);
+}
+if(typeof __FOLEY__==='string')installPCM(Uint8Array.from(atob(__FOLEY__),c=>c.charCodeAt(0)));
 const tau=Math.PI*2;
 export function enable(){
   if(!window.AudioContext)return;
@@ -6,9 +11,10 @@ export function enable(){
     context=new AudioContext();
     master=context.createGain();
     output=context.createDynamicsCompressor();
-    output.threshold.value=-14; output.ratio.value=4;
+    output.threshold.value=-12;output.knee.value=9;output.ratio.value=6;
+    output.attack.value=.001;output.release.value=.11;
     master.connect(output);output.connect(context.destination);
-    for(const [seconds,amount] of [[.014,.19],[.027,.12],[.049,.072],[.076,.043]]){
+    for(const [seconds,amount] of [[.012,.115],[.023,.076],[.041,.044],[.069,.024]]){
       const bounce=context.createDelay(.1),filter=context.createBiquadFilter(),gain=context.createGain();
       filter.frequency.value=3500;bounce.delayTime.value=seconds;gain.gain.value=amount;
       master.connect(bounce);bounce.connect(filter);filter.connect(gain);gain.connect(output);
@@ -36,7 +42,10 @@ export function profile(type,normal,tangent=0,pool=false){
 }
 export function samples(rate,type,normal,tangent=0,pool=false){
   const {body,level,bright,pitch,head}=profile(type,normal,tangent,pool);
-  const len={ball:.035,cue:.075,rail:.11,pocket:.235}[type];
+  const len={ball:.125,cue:.125,rail:.16,pocket:.26}[type];
+  const index=type==='cue'?0:type==='ball'?(head<.55?2:normal>2?3:1):4;
+  const ratio=(type==='rail'?1.53:1)*pitch*48000/rate;
+  const mix=type==='ball'?.88:type==='cue'?.78:type==='rail'?.32:.66;
   const wave=new Float32Array(Math.ceil(rate*len));
   let seed=8831,low=0;
   for(let i=0;i<wave.length;i++){
@@ -53,15 +62,20 @@ export function samples(rate,type,normal,tangent=0,pool=false){
         if(t>start)v+=amp*(Math.sin((t-start)*tau*312)+low*2)*Math.exp(-(t-start)/.018);
       }
     }
+    if(bank){
+      const offset=i*ratio,k=Math.floor(offset),j=index*4800+k;
+      const sample=k<(index===4?9407:4799)?(bank[j]+(bank[j+1]-bank[j])*(offset-k))/32768:0;
+      v=v*(1-mix)+sample*mix*(type==='ball'?2.3:1.65);
+    }
     wave[i]=v*level;
   }
   return wave;
 }
-export function play(type,normal,x,tangent=0,z=0,stamp=0,pool=false){
+export function play(type,normal,x,tangent=0,z=0,stamp=0,pool=false,space){
   if(!context||context.state!=='running')return;
   const now=context.currentTime;
   if(type==='cue'||!stamp){epoch=now+.008;lastHit=-1;}
-  if(type==='ball'&&(voices>=20||(stamp-lastHit<.002&&normal<.45)))return;
+  if(type==='ball'&&(voices>=14||(stamp-lastHit<.003&&normal<.55)))return;
   let when=Math.max(now,Math.min(now+.08,epoch+stamp));
   if(type==='ball'){
     lastHit=stamp;
@@ -71,8 +85,8 @@ export function play(type,normal,x,tangent=0,z=0,stamp=0,pool=false){
   const buffer=context.createBuffer(1,data.length,rate);buffer.copyToChannel(data,0);
   const source=context.createBufferSource(),pan=context.createStereoPanner(),gain=context.createGain();
   source.buffer=buffer;
-  pan.pan.value=Math.max(-.92,Math.min(x*.51,.92));
-  gain.gain.value=(.92+.1*z)/Math.sqrt(1+.23*voices);
+  pan.pan.value=Math.max(-.9,Math.min(space?.pan??x*.51,.9));
+  gain.gain.value=(space?.gain??.96)/Math.sqrt(1+.33*voices);
   source.connect(gain);gain.connect(pan);pan.connect(master);
   voices++;source.onended=()=>{voices--;pan.disconnect();};source.start(when);
 }

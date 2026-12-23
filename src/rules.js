@@ -128,7 +128,7 @@ function eight(g,report,ids,scratch,legal){
   }
   if(foul&&m.winner==null)hand(g,opening?'line':'any');
   const info=opening&&black?'黑 8 已复位':assigned;
-  return {points,foul,info};
+  return {points,foul,info,assigned:!!assigned};
 }
 function snooker(g,report,ids,scratch,legal){
   const m=g.match,t=m.turn,other=1-t,{first}=report;
@@ -137,9 +137,9 @@ function snooker(g,report,ids,scratch,legal){
   const wrong=ids.filter(i=>!legal.includes(i)||(m.phase==='color'&&i!==first));
   const foul=scratch?'母球落袋':!first?'未碰目标球':!legal.includes(first)?'首碰'+label(g,first)+'错误':wrong.length?'误入'+label(g,wrong[0]):'';
   const points=foul?0:ids.reduce((s,i)=>s+value(i),0);
-  let info='';
+  let info='',penalty=0;
   if(foul){
-    const penalty=Math.max(4,clearing?value(m.on):0,value(first),...wrong.map(value));
+    penalty=Math.max(4,clearing?value(m.on):0,value(first),...wrong.map(value));
     m.score[other]+=penalty;info='对方 +'+penalty+' 分';
   }else m.score[t]+=points;
   if(!clearing||foul)restore(g,ids.filter(i=>i<7));
@@ -156,7 +156,7 @@ function snooker(g,report,ids,scratch,legal){
     else{m.phase='clear';m.on=3;}
   }else if(points)m.on=colors[colors.indexOf(m.on)+1];
   if(scratch&&m.winner==null)hand(g,'D');
-  return {points,foul,info};
+  return {points,foul,info,penalty};
 }
 export function adjudicate(g,r=g.report){
   const m=g.match,t=m.turn,ids=r.pots.map(p=>p.i).filter(Boolean),scratch=r.pots.some(p=>!p.i);
@@ -171,7 +171,7 @@ export function adjudicate(g,r=g.report){
   if((!points||m.tiebreak)&&m.winner==null){m.turn=1-t;m.run=0;}
   m.call=-1;
   const summary=[foul|| (points?(pool(g)?'进 '+points+' 球':'得 '+points+' 分'):'未得分'),info].filter(Boolean).join(' · ');
-  const event={turn:t,shot:g.shots,first:r.first,score:[...m.score],pots:ids,summary,foul,points,report:r};
+  const event={turn:t,shot:g.shots,first:r.first,score:[...m.score],pots:ids,summary,...result,report:r};
   m.log.push(event);
   if(m.log.length>20)delete m.log.at(-21).report;
   return event;
