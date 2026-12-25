@@ -1,0 +1,13 @@
+{
+  "description": "杆杆响袋桌球",
+  "projectname": "杆杆响袋桌球-小程序",
+  "appid": "",
+  "compileType": "miniprogram",
+  "setting": {
+    "es6": false,
+    "enhance": false,
+    "minified": false,
+    "urlCheck": true,
+    "uploadWithSourceMap": false
+  }
+}

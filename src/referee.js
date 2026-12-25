@@ -1,4 +1,5 @@
 import {pool,over,groups} from './rules.js';
+import {lines,voicePath,packs} from './voicepack.js';
 
 const seat=(m,t=m.turn)=>m.kind==='cpu'?(t?'电脑':'你'):t?'二号选手':'一号选手';
 const win=m=>seat(m,m.winner)+(over(m)?'赢得比赛':'赢得本局');
@@ -38,6 +39,13 @@ export function feedback(g){
 export class Announcer{
   constructor(unavailable){
     this.unavailable=unavailable;
+    this.voices={ref:'device',coach:'device'};
+    for(const role of ['ref','coach']){
+      try{
+        const pack=localStorage.getItem('cuecraft-pack-'+role);
+        if(Object.keys(packs).includes(pack))this.voices[role]=pack;
+      }catch{}
+    }
     try{this.synth=globalThis.speechSynthesis;}catch{}
     this.enabled=true;
     try{this.enabled=localStorage.getItem('cuecraft-voice')!=='off';}catch{}
@@ -56,7 +64,36 @@ export class Announcer{
     if(!value)this.stop();
   }
   stop(){
+    if(this.clip){
+      this.clip.pause();this.clip=null;this.current=null;
+    }
     if(this.current){this.current=null;try{this.synth.cancel();}catch{}}
+  }
+  choose(role,value){
+    this.stop();
+    this.voices[role]=value;
+    try{localStorage.setItem('cuecraft-pack-'+role,value);}catch{}
+  }
+  call(role,key,text,preview=false,display=()=>{}){
+    this.stop();
+    const pack=this.voices[role];
+    if(!this.enabled||pack==='off')return;
+    if(pack==='device'||!key)return this.speak(text,preview,display);
+    const fallback=()=>{
+      this.clip=this.current=null;
+      this.speak(text||lines[key],preview,display);
+    };
+    try{
+      this.library??=JSON.parse(document.getElementById('voices').textContent);
+      const sound=this.current=this.clip=new Audio('data:audio/mpeg;base64,'+this.library[voicePath(pack,key)]);
+      sound.volume=.91;
+      sound.onended=()=>{
+        if(sound!==this.clip)return;
+        this.current=this.clip=null;display('试听完成 · '+packs[pack]);
+      };
+      sound.onerror=()=>{if(this.clip===sound)fallback();};
+      sound.play().catch(sound.onerror);
+    }catch{fallback();}
   }
   speak(text,preview=false,display=()=>{}){
     this.stop();

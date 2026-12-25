@@ -43,7 +43,7 @@ export class Replay{
     while(this.ticks<ticks&&g.moving){
       const b=g.balls[this.other];
       if(b&&!b.down){
-        const point=[Math.round(b.x*1000),Math.round(b.z*1000)],prev=this.extra.at(-1);
+        const point=[Math.round(b.x*1000),Math.round(b.z*1000)],prev=this.extra[this.extra.length-1];
         if(!prev||Math.hypot(point[0]-prev[0],point[1]-prev[1])>10)this.extra.push(point);
       }
       g.tick();this.ticks++;roll?.(g,step);

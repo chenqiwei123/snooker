@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:wechat": "node build-wechat.mjs",
     "test": "node --test",
     "start": "node server.mjs"
   },

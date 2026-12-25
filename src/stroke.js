@@ -2,9 +2,32 @@ import {clamp} from './game.js';
 
 // Axis runs from full withdrawal (0) to the contact mark (0.94).
 export const rest=.81, gate=.94;
-export const idleGap=.023;
+export const idleGap=.012;
 const maxGap=.207;
-export const tipGap=power=>.023+power*.00037;
+export const tipGap=power=>idleGap+power*.000055;
+const ease=t=>t*t*(3-2*t);
+// Distance from tip to contact, measured along the shot line. The bridge
+// never follows the tip. Approach and delivery share the same stroke axis.
+export function backswing(power,time,input,duration){
+  const gap=tipGap(power);
+  if(input)return input.gap*(1-clamp(time/duration,0,1)**1.35)-gap;
+  const draw=.037+.00152*power;
+  if(time<.275)return draw*ease(time/.275);
+  const forward=clamp((time-.368)/.14,0,1);
+  return draw-(draw+gap)*forward*forward;
+}
+export function travel(pose,power,stroke,report){
+  const {contact,rise,y,distance}=pose;
+  if(!report){
+    const gap=tipGap(power)+stroke,limit=distance-contact-.017;
+    return {pull:contact+Math.min(gap,limit),lift:0};
+  }
+  const t=report.time;
+  const reach=Math.min(.026+.00089*report.power,(y-.007)/rise);
+  const f=clamp(t/(.119-.00043*report.power),0,1);
+  const retract=ease(clamp((t-.34)/.43,0,1));
+  return {pull:contact-reach*f*(2-f)+retract*.37,lift:.087*ease(clamp((t-.48)/.35,0,1))};
+}
 const depth=x=>clamp((rest-x)/rest,0,1);
 export function gapAt(x){
   if(x>=rest)return idleGap*clamp((gate-x)/(gate-rest),0,1);

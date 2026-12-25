@@ -1,8 +1,10 @@
 import {drawMap,lookAtMap} from './overview.js';
-import {Stroke,rest,gate,idleGap,tipGap} from './stroke.js';
+import {Stroke,rest,gate,idleGap,tipGap,backswing} from './stroke.js';
 import {Cinema} from './cinema.js';
 import {demonstration} from './replay.js';
 import {Announcer,opening,verdict,feedback} from './referee.js';
+import {callFor} from './voicepack.js';
+import {cueId} from './cues.js';
 import {Practice,step,clamp} from './game.js';
 import {View} from './view.js';
 import * as audio from './audio.js';
@@ -26,7 +28,7 @@ const announcer=new Announcer(()=>{
   if(hint)hint.textContent='当前环境无法播放中文报分，请检查设备中文语音或在系统浏览器打开。';
   else $('sound').title='中文语音不可用，已保留文字提示';
 });
-function speak(text){if(sound)announcer.speak(text);}
+function speak(text,event){if(sound)announcer.call(game.match?'ref':'coach',callFor(game,event),text);}
 function effect(type,normal,x,tangent,z,time){
   if(sound)audio.play(type,normal,x,tangent,z,cinema.movie?0:time,pool(game),view.listener(x,z));
 }
@@ -202,7 +204,7 @@ function settled(){
   if(m){
     const result=adjudicate(game);
     returnBalls(m.returns);
-    speak(verdict(game,result));
+    speak(verdict(game,result),result);
     notify('裁判 · '+player(m,result.turn)+' '+result.summary+(m.winner==null?'　'+player(m)+'击球 · '+targetName(game):''));
     archive(game);
   }else if(d){
@@ -247,16 +249,7 @@ function render(now){
   }
   if(shot){
     const t=Math.max(0,(now-shot.start)/1000);
-    const gap=tipGap(options.power);
-    const pull=.052+.0013*options.power;
-    // Measured backswing, brief pause, then accelerate into the cue ball.
-    if(shot.input){
-      const f=clamp(t/shot.duration,0,1);
-      options.stroke=shot.input.gap*(1-f)-gap;
-    }else{
-      options.stroke=t<.29?pull*Math.sin(t/.29*Math.PI*.5):
-        pull-(pull+gap)*clamp((t-.38)/.128,0,1)**2;
-    }
+    options.stroke=backswing(options.power,t,shot.input,shot.duration);
     if(t>=shot.duration){
       const input=shot.input;
       shot=null;options.stroke=0;
@@ -378,6 +371,10 @@ function undo(){
   clearAction();camera('free');ready();schedule();save(game);notify('已撤销');
 }
 function command(action,config){
+  if(action==='cueChange'){
+    view.cueIndex=cueId(config);
+    schedule();return;
+  }
   if(action==='soundOn'){
     if(!sound)$('sound').click();
     return;
@@ -647,7 +644,8 @@ function listen(){
 }
 try{
   club=new Club(()=>game,command,announcer);
-  view=new View(canvas);cinema=new Cinema(view,schedule,effect,restore);change(lastTable());listen();
+  view=new View(canvas);view.cueIndex=club.cueIndex;
+  cinema=new Cinema(view,schedule,effect,restore);change(lastTable());listen();
 }catch(error){
   loadingScreen?.remove();
   $('error').hidden=false;

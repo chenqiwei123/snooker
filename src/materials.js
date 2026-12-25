@@ -196,22 +196,74 @@ void main(){
     float digit=texture2D(nums,point).r;
     base=mix(base,mix(cream,vec3(.035),digit),badge);
   }
-  float light=.48+.51*smoothstep(-.55,.9,n.y)+.12*n.y-.065*n.x;
-  light*=.76+.24*smoothstep(-.97,-.25,n.y);
-  vec3 col=base*light;
-  col+=cloth*.21*(1.-smoothstep(-.77,.14,n.y))*smoothstep(-1.,-.55,n.y);
-  col+=vec3(.046,.054,.068)*(.6+.4*r.y);
-  float fres=pow(1.-facing,3.);
-  col=mix(col,vec3(.57,.67,.69),.42*fres);
-  col+=vec3(.35,.36,.39)*exp(-sq((r.y-.18)*10.))*(.25+.5*fres);
-  vec3 p=pos+r*((1.68-pos.y)/max(.02,r.y));
-  float panel=(1.-smoothstep(.08,.21,abs(abs(p.z)-.39)))*(1.-smoothstep(1.36,1.75,abs(p.x)));
-  float rim=pow(sat(dot(n,normalize(v+vec3(-.45,.93,-.38)))),26.);
-  float spec=pow(sat(dot(n,normalize(v+vec3(-.45,.93,-.38)))),105.);
-  float second=pow(sat(dot(n,normalize(v+vec3(.57,.9,.15)))),155.);
-  col*=.96;
-  float gloss=rim*.20+spec*.88+second*.58+panel*.53;
-  col+=gloss*(vec3(1.)-col*.74);
+  // Broad diffuse roll-off, felt bounce and the very narrow contact shadow.
+  float h=sat(n.y*.5+.5);
+  float diffuse=.30+.57*smoothstep(.08,.94,h)+.075*h-.044*n.x;
+  float ao=smoothstep(-1.,-.66,n.y);
+  float scuff=noise(l.xy*vec2(161.,190.)+l.z*85.);
+  vec3 col=base*diffuse*vec3(1.,.991,.973)*(.94+.06*roomLight(pos));
+  col*=.45+.55*ao;
+  float bounce=(1.-smoothstep(-.68,.07,n.y))*ao;
+  col+=bounce*cloth*(.13+.13*base);
+  col+=scuff*.014;
+
+  // Project the reflected ray onto the light rig. Dark separators between
+  // diffuser panels stay in room space when a numbered ball rolls.
+  vec2 hit=pos.xz+r.xz*((1.32-pos.y)/max(.04,r.y));
+  vec2 spread=min(fwidth(hit)*.52,vec2(.11))+.016;
+  vec2 edge=abs(hit)-vec2(table.x*.88,table.y*.48);
+  vec2 inside=1.-smoothstep(-spread,spread,edge);
+  float cell=abs(fract(hit.x/(table.x*.44))-.5)*table.x*.44;
+  float gap=smoothstep(.041-spread.x,.041+spread.x,cell);
+  float gapZ=smoothstep(.075-spread.y,.075+spread.y,abs(hit.y));
+  float mask=inside.x*inside.y*smoothstep(.12,.49,r.y);
+  float lamp=mask*(.14+.86*gap*gapZ);
+  float soft=exp(-dot(max(vec2(0.),edge),max(vec2(0.),edge))*10.)*smoothstep(.14,.6,r.y);
+  float fres=.045+.92*pow(1.-facing,5.);
+  vec3 env=mix(cloth*.75,vec3(.10,.085,.072),smoothstep(-.12,-.015,r.y));
+  env+=vec3(.49,.36,.20)*exp(-sq((r.y-.04)*29.))*(.66+.34*sin(r.x*15.+r.z*23.));
+  env+=vec3(.42,.50,.58)*exp(-sq((r.y-.33)*8.))*smoothstep(.4,.9,abs(r.z));
+  col=mix(col,env,fres*.86);
+  col+=vec3(.026,.029,.037)*soft;
+  col*=1.-.115*mask*(1.-gap*gapZ);
+  col=mix(col,vec3(1.,.989,.95),lamp*.95);
+  // Secondary bank of spectator-side lights, reflected on the lacquer.
+  float glint=pow(sat(dot(r,normalize(vec3(-.41,.64,.71)))),210.);
+  glint+=.72*pow(sat(dot(r,normalize(vec3(.46,.52,-.78)))),265.);
+  col=mix(col,vec3(.99,1.,1.),glint*.93);
+  // A thin reflected edge light rounds off the unlit half of dark balls.
+  col+=vec3(.22,.24,.25)*exp(-sq((facing-.17)*12.))*smoothstep(-.6,.45,n.y);
+  gl_FragColor=vec4(col,1.);
+}`;
+
+const cueFinish=`
+uniform vec3 stain;
+uniform float weave;
+void main(){
+  // Cylinder local Y follows its length. The grain moves through the bridge
+  // with the shaft, while the strip reflection remains under the ceiling lamp.
+  vec3 v=normalize(cameraPosition-pos),n=normalize(norm),R=reflect(-v,n);
+  float a=local.y;
+  float t=local.x*1000.+local.z*330.;
+  float bend=.26*sin(a*17.+t*.41)+.26*noise(vec2(a*12.,t*.8));
+  float fibre=noise(vec2(a*34.,(t+bend)*5.7));
+  float vein=noise(vec2(a*7.,(t+bend)*1.6));
+  float grain=.96+fibre*.20+vein*.15+.07*sin(3.6*t+bend*3.+a*21.);
+  if(weave<.5){
+    float arch=t*.43-.6*cos(a*12.)+a*5.7;
+    grain-=.20*pow(max(0.,cos(6.28*arch)),9.);
+  }else if(weave>1.5){
+    vec2 f=vec2(a*900.+t*1.8,a*900.-t*1.8);
+    float fade=1.-smoothstep(.16,.9,fwidth(f.x));
+    grain=1.+.22*fibre+fade*.27*sin(3.14*f.x)*sin(3.14*f.y);
+  }
+  vec3 col=stain*grain*(.63+.30*n.y-.12*n.x+.04*n.z);
+  float ridge=pow(sat(R.y),10.);
+  float sheen=pow(sat(dot(n,normalize(vec3(-.18,1.,-.4)))),36.);
+  float band=exp(-sq((R.y-.77)*12.));
+  col+=vec3(1.,.96,.89)*(.095*ridge+.091*band+.12*sheen)*(1.+.17*fibre);
+  col+=vec3(.13,.15,.16)*pow(1.-sat(dot(v,n)),7.);
+  col+=cloth*.14*max(0.,-n.y);
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -245,7 +297,8 @@ export function materials(bed) {
   return {
     floor:shader(floor),felt:shader(felt),rubber:shader(rubber),
     wood:[wood(0,stain),wood(1,stain)],dark:wood(0,'#311811'),
-    maple:wood(0,'#fac078'),ebony:wood(0,'#231414'),
+    shaft:(color,weave)=>shader(cueFinish,{stain:rgb(color),weave}),
+    ebony:wood(0,'#231414'),
     brass:golden(pool?'#d2c2a2':'#e8b970'),bronze:golden('#a27039'),
     ball:({tint,id})=>shader(resin,{tint:rgb(tint),num:id,nums})
   };

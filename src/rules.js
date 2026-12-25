@@ -173,6 +173,6 @@ export function adjudicate(g,r=g.report){
   const summary=[foul|| (points?(pool(g)?'进 '+points+' 球':'得 '+points+' 分'):'未得分'),info].filter(Boolean).join(' · ');
   const event={turn:t,shot:g.shots,first:r.first,score:[...m.score],pots:ids,summary,...result,report:r};
   m.log.push(event);
-  if(m.log.length>20)delete m.log.at(-21).report;
+  if(m.log.length>20)delete m.log[m.log.length-21].report;
   return event;
 }

@@ -1,0 +1,1 @@
+<canvas type="2d" id="table" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel"></canvas>

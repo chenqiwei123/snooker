@@ -77,7 +77,8 @@ function interior(c,w,h,scale){
   }
   stripe(0,0,w,860,['#060706','#07080991','#08090a11','#06060855']);
   stripe(0,0,w,h,['#000b','#0000','#0000','#060606c4'],true);
-  c.resetTransform();
+  c.setTransform(1,0,0,1,0,0);
+  if(!c.canvas||!('filter' in c))return;
   c.filter='blur('+(3*scale)+'px)';c.drawImage(c.canvas,0,0);c.filter='none';
 }
 export function room(scene){

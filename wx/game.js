@@ -1,0 +1,13 @@
+import { run } from './runtime.js';
+import { gameView } from './webgl.js';
+import { name } from './brand.js';
+const canvas=wx.createCanvas();
+const app=run(wx,canvas,gameView);
+wx.onTouchStart(app.start);
+wx.onTouchMove(app.move);
+wx.onTouchEnd(app.end);
+wx.onTouchCancel(app.cancel);
+wx.onHide(app.hide);
+wx.onShow(app.show);
+wx.onWindowResize?.(()=>app.resize());
+wx.onShareAppMessage?.(()=>({title:name+'，来一局中八！'}));

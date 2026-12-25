@@ -2,17 +2,18 @@ import * as T from 'three';
 import { materials,canvasMap } from './materials.js';
 import { mesh,plain,makeTable } from './table.js';
 import { guide,clamp } from './game.js';
-import {tipGap} from './stroke.js';
-import { bridge,shaft,stanceCamera,lines } from './stance.js';
+import {travel} from './stroke.js';
+import {cues,cueId} from './cues.js';
+import { bridge,shaft,lines } from './stance.js';
 import { room } from './room.js';
 
-const up=new T.Vector3(0,1,0);
+import {TableCamera} from './camera.js';
 const half=Math.PI/2;
 const v3=(...args)=>new T.Vector3(...args);
 
 function putBalls(root,game,m){
   const r=game.bed.r;
-  const sphere=new T.SphereGeometry(r,48,32);
+  const sphere=new T.SphereGeometry(r,64,40);
   const patch=new T.PlaneGeometry(4.7*r,4.7*r);
   patch.rotateX(-half);
   const map=canvasMap(128,128,(ctx,w,h)=>{
@@ -33,38 +34,54 @@ function putBalls(root,game,m){
     return {ball,shadow,orientation:ball.quaternion.clone()};
   });
 }
-function cueStick(root,m){
+function cueStick(root,m,id){
   const cue=new T.Group();root.add(cue);
-  const black=plain('#191716'),ivory=plain('#fff4d7');
-  function section(mat,a,b,r0,r1){
-    const o=mesh(cue,new T.CylinderGeometry(r1,r0,b-a,36),mat,(a+b)/2,0,0);
+  const {tip,butt,shaft,ring,ferrule}=cues[id];
+  const black=plain('#15161a'),band=plain(ring);
+  const finish=m.shaft(shaft,id),handle=m.shaft(butt,1);
+  const leather=new T.MeshStandardMaterial({color:'#473128',roughness:.83});
+  const chalk=new T.MeshStandardMaterial({color:'#427d93',roughness:.94});
+  const ferruleMat=id?new T.MeshStandardMaterial({color:ferrule,roughness:.4}):m.brass;
+  function section(mat,a,b,r0,r1=r0){
+    const geo=new T.CylinderGeometry(r1,r0,b-a,48);
+    // Use one continuous wood coordinate across the two shaft tapers.
+    geo.translate(0,(a+b)/2,0);
+    const o=mesh(cue,geo,mat);
     o.rotation.z=-half;
   }
-  section(plain('#417895'),0,.006,.0045,.0056);
-  section(black,.006,.008,.0056,.00565);
-  section(m.brass,.008,.023,.0057,.0058);
-  section(m.maple,.023,.81,.0058,.0108);
-  section(m.brass,.81,.824,.0109,.011);
-  section(m.maple,.824,1.16,.0111,.014);
-  section(m.ebony,1.16,1.464,.014,.016);
-  section(m.brass,1.43,1.439,.016,.016);
-  section(ivory,1.44,1.457,.016,.016);
-  section(black,1.464,1.484,.016,.014);
-  // Tapered dark splices in the ash shaft.
+  // The rounded chalk crown is tangent to the ball at the local origin.
+  const crown=mesh(cue,new T.SphereGeometry(1,32,16),chalk,.0019,0,0);
+  crown.scale.set(.0019,tip,tip);
+  section(leather,.0019,.006,tip);
+  section(black,.006,.0067,tip);
+  const collar=[.017,.025,.011][id];
+  section(ferruleMat,.0067,collar,tip,tip+.0001);
+  section(finish,collar,.185,tip+.0001,id===1?.00655:tip+.00085);
+  section(finish,.185,.746,id===1?.00655:tip+.00085,.01055);
+  section(black,.746,.769,.01058);
+  section(band,.749,.751,.01065);
+  section(band,.764,.766,.01065);
+  section(handle,.769,1.13,.01065,.014);
+  section(band,1.13,1.135,.014);
+  section(id===1?m.ebony:handle,1.135,1.428,.014,.0158);
+  section(band,1.428,1.433,.01585);
+  section(black,1.433,1.462,.0158);
+  section(band,1.462,1.464,.01585);
+  section(black,1.464,1.477,.0158,.014);
+  // Four inlaid points on the forearm follow the taper of the butt.
   for(let k=0;k<4;k++){
-    const path=[];
+    const path=[],ix=[];
     for(let i=0;i<=20;i++){
       const f=i/20;
       for(const sign of [-1,1]){
-        const a=k*half+sign*f*Math.PI/4;
-        const r=.01172+f*.0024;
-        path.push(.89+.27*f,Math.cos(a)*r,Math.sin(a)*r);
+        const a=k*half+sign*f*.47;
+        const r=.0108+.00335*(.11+.251*f)/.361;
+        path.push(.879+.251*f,Math.cos(a)*r,Math.sin(a)*r);
       }
+      if(i){const j=2*i-2;ix.push(j,j+1,j+2,j+1,j+2,j+3);}
     }
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(path,3));
-    const ix=[];
-    for(let j=0;j<40;j+=2)ix.push(j,j+1,j+2,j+1,j+2,j+3);
-    g.setIndex(ix);g.computeVertexNormals();mesh(cue,g,black);
+    g.setIndex(ix);g.computeVertexNormals();mesh(cue,g,band);
   }
   return cue;
 }
@@ -156,17 +173,16 @@ function whiteGlove(root){
   return glove;
 }
 
-export class View {
+export class View extends TableCamera {
   constructor(canvas){
-    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    super();
+    this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
     this.scene=new T.Scene();
     this.scene.background=new T.Color('#141311');
     room(this.scene);
-    this.camera=new T.PerspectiveCamera(34,1,.025,50);
     this.scene.add(new T.HemisphereLight('#fff2dd','#685647',1.7));
     const sun=new T.DirectionalLight('#ffeacb',1.38);sun.position.set(-2,4,2);this.scene.add(sun);
     this.tables=new Map();
-    this.ray=new T.Raycaster();
     this.resize();this.preset('free');
   }
   load(game){
@@ -175,7 +191,8 @@ export class View {
       const root=new T.Group(),m=materials(game.bed);
       this.scene.add(root);
       makeTable(root,game.bed,m);
-      const cue=cueStick(root,m);
+      const sticks=[];
+      const getCue=i=>sticks[i]??=cueStick(root,m,i);
       const shadowMap=canvasMap(128,64,(ctx,w,h)=>{
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#0000');g.addColorStop(.5,'#0009');g.addColorStop(1,'#0000');
@@ -183,7 +200,7 @@ export class View {
       });
       const shadow=mesh(root,new T.PlaneGeometry(1,.052).rotateX(-half).translate(.5,0,0),
         new T.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.53,depthWrite:false}));
-      this.tables.set(game,{root,balls:putBalls(root,game,m),cue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root),hand:bridge(root),trails:lines(root)});
+      this.tables.set(game,{root,balls:putBalls(root,game,m),getCue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root),hand:bridge(root),trails:lines(root)});
     }
     for(const [g,t] of this.tables)t.root.visible=g===game;
     this.active=this.tables.get(game);
@@ -193,120 +210,12 @@ export class View {
     this.renderer.setPixelRatio(Math.min(2,Math.max(devicePixelRatio,1.35),Math.sqrt(4800000/(innerWidth*innerHeight))));
     this.renderer.setSize(innerWidth,innerHeight,false);
   }
-  preset(mode){
-    this.mode=mode;this.zoom=1;this.fixed=null;this.bend=null;this.rise=null;this.gaze={yaw:0,tilt:0,wide:false};
-    this.azimuth=0;
-    this.pitch=mode==='top'?half:mode==='cue'?.235:.913;
-    this.focus=v3(0,0,0);
-  }
-  orbit(dx,dz){
-    if(this.fixed){this.look(dx,dz);return;}
-    if(this.mode==='cue')this.preset('free');
-    this.mode='free';
-    this.azimuth-=dx*.007;
-    this.pitch=clamp(this.pitch+dz*.006,.17,half);
-  }
-  world(x,y){
-    this.ray.setFromCamera({x:x/this.width*2-1,y:1-y/this.height*2},this.camera);
-    return this.ray.ray.intersectPlane(new T.Plane(up,-this.game.bed.r),v3());
-  }
-  magnify(factor,x,y){
-    if(this.fixed){
-      this.zoom=clamp(this.zoom*factor,this.gaze.wide?1:.53,2.6);
-      return;
-    }
-    const z=this.zoom, p=this.world(x,y);
-    this.zoom=clamp(z*factor,1,this.mode==='cue'?1.68:3.5);
-    if(!p||this.mode==='cue')return;
-    if(this.zoom>z)this.focus.lerp(p,1-z/this.zoom);
-    else this.focus.multiplyScalar((this.zoom-1)/(z-1||1));
-    const {L,W}=this.game.bed;
-    this.focus.x=clamp(this.focus.x,-L,L);this.focus.z=clamp(this.focus.z,-W,W);
-  }
-  lower(){
-    this.preset('cue');
-    this.bend=performance.now();
-  }
-  lock(spin,now){
-    this.fixed=shaft(this.game,spin);
-    this.fixed.standAt=now+3000;
-  }
-  standIfDue(now,animate){
-    // Only live shots have a deadline. A replay owns its camera until the viewer switches.
-    const deadline=this.fixed?.standAt;
-    if(deadline==null||(this.game.moving&&now<deadline))return false;
-    const c=this.camera, distance=this.gaze.wide?c.position.length():1.135;
-    this.preset('free');
-    if(animate){
-      this.rise={start:now,rotation:c.quaternion.clone(),fov:c.fov,distance,
-        focus:c.getWorldDirection(v3()).multiplyScalar(distance).add(c.position)};
-    }
-    return true;
-  }
-  look(dx,dy){
-    const radians=clamp(this.camera.fov*Math.PI/180/this.height,.0012,.004);
-    this.gaze.yaw-=dx*radians*1.8;
-    this.gaze.tilt=clamp(this.gaze.tilt-dy*radians*1.35,-.18,1.26);
-  }
-  center(wide=false){
-    this.gaze={yaw:0,tilt:0,wide};
-    this.zoom=1;
-  }
-  listener(x,z){
-    const p=v3(x,.028,z).applyMatrix4(this.camera.matrixWorldInverse);
-    return {pan:clamp(p.x/(this.mode==='cue'?Math.max(.6,-p.z*.6):1.85),-.9,.9),
-      gain:this.mode==='cue'?1.1/(1+Math.max(0,-p.z-.63)*.21):.91};
-  }
-  frame(pose,now=performance.now()){
-    const {width:w,height:h,camera:c,game,mode}=this;
-    const {L,W,r}=game.bed, portrait=h>w,vertical=h>w*1.38;
-    c.aspect=w/h;
-    c.up.copy(up);
-    if(mode==='cue'){
-      const t=this.bend==null?1:clamp((now-this.bend)/530,0,1);
-      if(t>=1)this.bend=null;
-      stanceCamera(c,pose,this.zoom,t,this.gaze);
-      this.units=.0015;
-      return;
-    }
-    const a=this.azimuth+(vertical?half:0),b=this.pitch,D=mode==='top'?L*13:L*3.25;
-    const out=v3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));
-    const eye=this.focus.clone().addScaledVector(out,D);
-    c.position.copy(eye);c.up.set(-Math.sin(a)*Math.sin(b),Math.cos(b),-Math.cos(a)*Math.sin(b));
-    c.lookAt(this.focus);c.updateMatrixWorld();
-    let left=0,right=0,front=0,back=0;
-    for(const i of [-1,1])for(const j of [-1,1]){
-      const p=v3((L+.14)*i,.04,(W+.14)*j).add(this.focus).applyMatrix4(c.matrixWorldInverse);
-      left=Math.min(left,-p.x/p.z);right=Math.max(right,-p.x/p.z);
-      back=Math.max(back,-p.y/p.z);front=Math.min(front,-p.y/p.z);
-    }
-    const topSpace=portrait?174:h<=500?96:h<=690?123:clamp(h*.178,155,185);
-    const bottomSpace=portrait?184:clamp(h*.209,94,240);
-    const safeH=Math.max(h*.39,h-topSpace-bottomSpace);
-    const f=Math.min(w*(portrait?.938:.886)/(right-left),safeH/(back-front))*this.zoom;
-    c.fov=2*Math.atan(h/(2*f))*180/Math.PI;
-    const yShift=(bottomSpace-topSpace)/h;
-    let framing=1;
-    if(this.rise){
-      // Pull back around the point the player was watching, then frame the whole table.
-      const from=this.rise,t=clamp((now-from.start)/420,0,1),k=1-t*t*(3-2*t);
-      c.quaternion.slerp(from.rotation,k);
-      c.position.set(0,0,D+(from.distance-D)*k).applyQuaternion(c.quaternion)
-        .add(this.focus.clone().lerp(from.focus,k));
-      c.fov+=(from.fov-c.fov)*k;
-      framing=1-k;
-      c.updateMatrixWorld();
-      if(t===1)this.rise=null;
-    }
-    c.updateProjectionMatrix();
-    c.projectionMatrix.elements[8]=(right+left)*f/w*framing;
-    c.projectionMatrix.elements[9]=((back+front)*f/h-yShift)*framing;
-    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
-    this.units=D/f;
-  }
   draw({power,spin,assist,stroke=0,placing=false,returning=null,waiting=false,movie=null}){
     const {active:t,camera}=this;
     const game=movie?.game||this.game;
+    const cue=t.getCue(cueId(this.cueIndex));
+    if(t.cue&&cue!==t.cue)t.cue.visible=false;
+    t.cue=cue;
     const pose=this.fixed||shaft(game,spin);
     this.frame(pose);
     t.trails(movie,this.units);
@@ -339,13 +248,7 @@ export class View {
     t.hand.visible=!!(visible&&clear&&this.mode==='cue');
     t.cue.visible=t.shadow.visible=visible;
     if(visible){
-      let pull=contact+tipGap(power)+stroke;
-      if(follow){
-        const forward=Math.min(1,age/.117);
-        const through=Math.min(.025+game.report.power*.00077,Math.max(0,edge-.04));
-        pull=contact-through*forward*(2-forward)+.45*Math.max(0,(age-.39)/.45)**2;
-      }
-      const lift=follow?.11*Math.max(0,(age-.49)/.35)**2:0;
+      const {pull,lift}=travel(pose,power,stroke,follow?game.report:null);
       t.cue.position.set(x-dx*pull-dz*side,y+rise*(pull-contact)+lift,z-dz*pull+dx*side);
       t.cue.quaternion.setFromUnitVectors(v3(1,0,0),v3(-dx,rise,-dz).normalize());
       t.shadow.position.set(t.cue.position.x+.004,.0008,t.cue.position.z+.011);

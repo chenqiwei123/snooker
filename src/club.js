@@ -2,6 +2,8 @@ import {pool,player,groups,targetName,needCall,pocketName,over,label,cpu,default
 import {demonstration,describe} from './replay.js';
 import {title,task,lessons,reportCard,examLength} from './drills.js';
 import {guide} from './game.js';
+import {cues,cueId} from './cues.js';
+import {packs,lines} from './voicepack.js';
 import {play,enable,compatible,setCompatible} from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -201,13 +203,21 @@ function route(g,r){
     [10,200,390].map(x=>[10,190].map(y=>dot(x,y,7,'#110e0c')).join('')).join('')+
     path(r.path,'#fff')+path(r.target,'#ffca6a')+'</svg><small>白线为母球，金线为首碰球。实心点起步，空心圈结束。</small></div>';
 }
-function coach(g,event=g.match?.log.at(-1),voice=true){
+function coach(g,event=g.match?.log.at(-1),club){
+  const {enabled:voice,voices}=club.announcer;
   const d=g.drill,r=event?.report||g.report,m=g.match;
   let content='<h2>'+ (d?title(g,d.index):'助教复盘')+'</h2>';
+  content+='<div class="option"><label>我的球杆</label><div>'+cues.map((cue,i)=>
+    '<button data-act="stick'+i+'" aria-pressed="'+(i===club.cueIndex)+'">'+cue.name+'</button>').join('')+
+    '</div></div><small id="cueHint">'+cues[club.cueIndex].label+' · 换杆不改变击球物理</small>';
   content+='<div class="option voiceRow"><label>球声试听</label><div>'+
     ['标准音效','兼容音效'].map((name,i)=>'<button data-act="effects'+i+'" aria-pressed="'+(compatible()===!!i)+'">'+name+'</button>').join('')+
     '</div></div><small id="audioHint" role="status">听不到球声？点“兼容音效”试试。</small>';
   content+='<div class="option voiceRow"><label>中文报分</label><div>'+btn('toggleVoice',voice?'已开启':'已关闭')+btn('listenVoice','试听裁判')+'</div></div><small id="voiceHint"></small>';
+  for(const [role,title] of [['ref','裁判'],['coach','助教']]){
+    content+='<div class="option voiceRow"><label>'+title+'语音</label><div>'+
+      Object.entries({device:'设备',...packs}).map(([id,name])=>'<button data-act="pack-'+role+'-'+id+'" aria-pressed="'+(id===voices[role])+'">'+name+'</button>').join('')+'</div></div>';
+  }
   if(r?.start)content+=btn('film'+(event?.shot??''),icon('history')+' 回放'+(event?'第 '+event.shot+' 杆':'上一杆')+' · '+describe(r),'demo');
   if(d){
     content+='<p>'+task(g)+'</p>';
@@ -250,6 +260,7 @@ function coach(g,event=g.match?.log.at(-1),voice=true){
 export class Club {
   constructor(current,action,announcer){
     this.announcer=announcer;
+    this.cueIndex=cueId(read('cue',0));
     this.current=current;this.action=action;
     $('tabs').innerHTML=Object.entries(tabNames).map(([k,t])=>'<button data-page="'+k+'">'+t+'</button>').join('');
     document.addEventListener('click',e=>{
@@ -281,7 +292,7 @@ export class Club {
   open(page,keep=false){
     const g=this.current(),m=g.match;
     if(!this.config||(!keep&&page==='play'))this.config={...defaults,...read('settings'+g.bed.mode,{})};
-    const pages={play:()=>playPage(g,this.config),train:()=>train(g),scores,coach:()=>coach(g,undefined,this.announcer.enabled),exam:()=>exam(g),
+    const pages={play:()=>playPage(g,this.config),train:()=>train(g),scores,coach:()=>coach(g,undefined,this),exam:()=>exam(g),
       details:()=>details(g),card:()=>card(g,reportCard(g.drill.results)),
       call:()=>'<h2>指定黑 8 袋口</h2><p>以默认全桌视角为准，选中的袋口会亮起金环。</p><div class="pockets">'+(innerHeight>innerWidth*1.38?[2,1,3,0,5,4]:[1,0,4,2,3,5]).map(i=>btn('bag'+i,pocketName(i)+'袋')).join('')+'</div>',
       resign:()=>'<h2>确认认输本局？</h2><p>本局将判给对手并记录比分。</p>'+btn('confirm','确认认输','primary')+btn('close','返回球桌','quiet')};
@@ -298,7 +309,25 @@ export class Club {
   click(a){
     const g=this.current();
     if(a==='menu')return this.open(g.match?'details':'train');
-    if(a.startsWith('review'))return this.show(coach(g,g.match.log.find(e=>e.shot===+a.slice(6)),this.announcer.enabled),'coach');
+    if(a.startsWith('review'))return this.show(coach(g,g.match.log.find(e=>e.shot===+a.slice(6)),this),'coach');
+    if(a.startsWith('stick')){
+      this.cueIndex=cueId(+a.slice(5));
+      write('cue',this.cueIndex);this.action('cueChange',this.cueIndex);
+      document.querySelectorAll('[data-act^="stick"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.act===a));
+      $('cueHint').textContent=cues[this.cueIndex].label+' · 已换杆，返回球桌查看';
+      return;
+    }
+    if(a.startsWith('pack-')){
+      const [,role,id]=a.split('-');
+      this.announcer.choose(role,id);
+      document.querySelectorAll('[data-act^="pack-'+role+'-"]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.act===a));
+      if(id==='off'){$('voiceHint').textContent='已关闭该角色的语音';return;}
+      this.action('soundOn');this.announcer.set(true);
+      document.querySelector('[data-act="toggleVoice"]').textContent='已开启';
+      const key=role==='ref'?'break':'zone',status=$('voiceHint');
+      status.textContent='试听 · '+lines[key];
+      this.announcer.call(role,key,lines[key],true,t=>status.textContent=t);return;
+    }
     if(['details','coach','call','resign'].includes(a))return this.open(a);
     if(a.startsWith('test'))return this.show(card(g,records().tests[+a.slice(4)]),'scores');
     if(a.startsWith('frame')){
@@ -322,12 +351,13 @@ export class Club {
       return;
     }
     if(a==='listenVoice'){
+      if(this.announcer.voices.ref==='off'){$('voiceHint').textContent='请先选择裁判语音';return;}
       this.action('soundOn');
       this.announcer.set(true);
       document.querySelector('[data-act="toggleVoice"]').textContent='已开启';
-      $('voiceHint').textContent='试听 · 犯规，对方加四分。';
+      $('voiceHint').textContent='试听 · '+lines.p4;
       const status=$('voiceHint');
-      this.announcer.speak('犯规，对方加四分。',true,t=>{status.textContent=t;});return;
+      this.announcer.call('ref','p4',lines.p4,true,t=>{status.textContent=t;});return;
     }
     if(['light','heavy','thin','cushion','tip','sink'].includes(a)){
       this.action('soundOn');

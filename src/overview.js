@@ -34,6 +34,7 @@ export function lookAtMap(view,canvas,event){
   }
   view.center();
   view.frame(view.fixed);
+  view.gaze.manual=true;
   const eye=view.camera.position,x=target.x-eye.x,z=target.z-eye.z;
   view.gaze.yaw=Math.atan2(z,x)-view.fixed.a;
   view.gaze.tilt=Math.atan2(eye.y-view.game.bed.r,Math.hypot(x,z))-Math.atan2(eye.y-.026,1.135);

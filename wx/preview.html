@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>__NAME__ · 微信版触控预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#134637,#03100f 85%);color:#ecfced;font-family:system-ui,sans-serif}
+canvas{display:block;width:min(100vw,52vh);height:100vh;width:min(100vw,52dvh);height:100dvh;touch-action:none;background:#041513;box-shadow:0 8px 72px #0008}
+aside{margin-right:6vw;max-width:275px}
+strong{display:block;color:#ffcf72;font-size:14px;letter-spacing:3px}
+h1{font-size:38px;letter-spacing:2px;margin:10px 0}
+p{line-height:1.9;font-size:16px;color:#c0dfd5}
+span{font-size:13px;color:#92b4a9}
+@media(max-width:880px){aside{display:none}canvas{width:min(100vw,62dvh)}}
+</style>
+</head>
+<body>
+<aside>
+<strong>微信版 · 本地试玩</strong><h1>__NAME__</h1>
+<p>__SLOGAN__</p>
+<p>先在球桌上点一下瞄准，再拖动力度条。想看白球怎么走，试试趴下打完这一杆。</p>
+<p>点「球房」切换斯诺克或中八，点「训练」学一杆翻袋。</p>
+<span>本地预览使用浏览器模拟微信接口。</span>
+</aside>
+<canvas id="table"></canvas>
+<script>
+// This standalone preview runs the exact minigame bundle using local browser equivalents.
+const table=document.getElementById('table'),listeners={},pointers=new Map();
+const sounds=__AUDIO__,icon='data:image/png;base64,__ICON__';
+let visible=true;
+window.wx={
+  createCanvas(){if(visible){visible=false;return table;}return document.createElement('canvas');},
+  createImage(){const img=new Image();Object.defineProperty(img,'src',{set(){img.setAttribute('src',icon);}});return img;},
+  getWindowInfo(){return {windowWidth:table.clientWidth,windowHeight:table.clientHeight,pixelRatio:2};},
+  getMenuButtonBoundingClientRect(){return {top:Math.max(15,table.clientHeight*.038)};},
+  getStorageSync:k=>localStorage.getItem('preview.'+k),
+  setStorageSync:(k,v)=>localStorage.setItem('preview.'+k,v),
+  createWebAudioContext:()=>new (window.AudioContext||window.webkitAudioContext)(),
+  createInnerAudioContext(){
+    const player=new Audio();
+    return {
+      set src(path){player.src='data:audio/mpeg;base64,'+sounds[path];},
+      set volume(gain){player.volume=gain;},
+      onEnded(f){player.onended=f;},onError(f){player.onerror=f;},
+      play(){player.play().catch(()=>player.onerror?.());},stop(){player.pause();},
+      destroy(){player.onended=player.onerror=null;player.removeAttribute('src');}
+    };
+  },
+  getFileSystemManager(){return {readFileSync:p=>Uint8Array.from(atob(sounds[p]),ch=>ch.charCodeAt(0)).buffer};},
+  onHide:f=>window.addEventListener('pagehide',f),onShow:f=>window.addEventListener('pageshow',f),
+  onWindowResize:f=>window.addEventListener('resize',f)
+};
+for(const [event,key] of Object.entries({pointerdown:'Start',pointerup:'End',pointermove:'Move',pointercancel:'Cancel'})){
+  wx['onTouch'+key]=fn=>listeners[key]=fn;
+  table.addEventListener(event,e=>{
+    const box=table.getBoundingClientRect(),p={clientX:e.clientX-box.left,clientY:e.clientY-box.top};
+    if(key==='Start')table.setPointerCapture(e.pointerId);
+    else if(!pointers.has(e.pointerId))return;
+    if(key==='Start'||key==='Move')pointers.set(e.pointerId,p);
+    else pointers.delete(e.pointerId);
+    listeners[key]({touches:[...pointers.values()],changedTouches:[p]});
+  });
+}
+</script>
+<script>/*GAME*/</script>
+</body>
+</html>

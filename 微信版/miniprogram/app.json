@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "pages/table/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "杆杆响袋桌球",
+    "navigationStyle": "custom",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#061c19",
+    "pageOrientation": "portrait"
+  }
+}
