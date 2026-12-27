@@ -226,10 +226,11 @@ export class View extends TableCamera {
     const cue=t.getCue(cueId(this.cueIndex));
     if(t.cue&&cue!==t.cue)t.cue.visible=false;
     t.cue=cue;
-    const pose=this.fixed||shaft(game,spin);
+    const pose=this.fixed||this.rise?.shot||shaft(game,spin);
     if(this.station&&pose.edge>1.12&&pose.clear)pose.long=true;
     this.frame(pose);
-    const walking=this.walk||this.entry;
+    const profile=this.profileShot||this.rise?.profile;
+    const walking=this.walk||this.entry||(profile?this.station:null);
     const staging=!!(walking||chalking);
     if(t.actor)t.actor.root.visible=false;
     if(t.chalk)t.chalk.root.visible=false;
@@ -274,7 +275,7 @@ export class View extends TableCamera {
     // the field of view instead of raising the butt through the eye.
     const follow=this.fixed&&!this.gaze.wide&&age<.84&&(game.moving||movie);
     // While the body paces the rails the cue is racked, not floating over the bed.
-    const visible=!!(active||follow)&&!this.walk?.defer;
+    const visible=!!(active||follow||this.profileShot||walking?.lean)&&!this.walk?.defer;
     const supported=visible&&clear&&this.mode==='cue'&&!chalking&&(!walking||walking.blend>.64);
     t.hand.visible=!!(supported&&!pose.long);
     if(t.support)t.support.rest.visible=false;
@@ -287,8 +288,8 @@ export class View extends TableCamera {
     }
     t.cue.visible=t.shadow.visible=visible;
     if(visible&&!chalking){
-      let {pull,lift}=travel(pose,power,stroke,follow?game.report:null);
-      if(follow&&this.mode==='cue'){
+      let {pull,lift}=travel(pose,power,stroke,this.profileShot&&this.fixed?{...game.report,time:Math.min(age,.36)}:follow?game.report:null);
+      if(follow&&this.mode==='cue'&&!this.profileShot){
         const k=clamp((age-.35)/.49,0,1);
         lift=0;pull+=k*k*.32;
       }
@@ -312,10 +313,17 @@ export class View extends TableCamera {
         t.hand.scale.y=clamp((y+rise*(distance-contact))/.045,.75,1.36);
       }
     }
-    if(!chalking&&walking&&!walking.first&&(walking.blend??0)<.64){
+    if(!chalking&&walking&&!walking.first&&(profile||(walking.blend??0)<.64)){
       cue.visible=true;
       t.actor??=player(t.root);t.actor.root.visible=true;
-      t.actor.update(walking,cue);
+      if(this.profileShot&&!this.entry){
+        walking.lean=1;walking.yaw=Math.atan2(dx,dz);
+      }
+      const co=Math.cos(walking.yaw),si=Math.sin(walking.yaw);
+      walking.address=(x-walking.x)*si+(z-walking.z)*co;
+      walking.bridge=v3(((handX-walking.x)*co-(handZ-walking.z)*si)*(walking.hand??1),
+        -walking.floor+.037,(handX-walking.x)*si+(handZ-walking.z)*co);
+      t.actor.update(walking,cue,this.now());
       t.shadow.visible=t.hand.visible=false;
     }
     if(!chalking&&walking?.first&&(walking.blend??0)<.36)cue.visible=t.shadow.visible=t.hand.visible=false;
@@ -323,7 +331,7 @@ export class View extends TableCamera {
     const head=t.m.optics.head.value;
     head.w=0;
     if(t.actor?.root.visible){
-      const at=t.actor.skull.localToWorld(v3(0,.166,0));head.set(at.x,at.y,at.z,.088);
+      const at=t.actor.skull.localToWorld(v3(0,.115,.048));head.set(at.x,at.y,at.z,.088);
     }else if(!chalking&&this.mode==='cue'&&!this.gaze.wide&&(!this.entry||this.entry.blend>.65)){
       const at=camera.position;head.set(at.x-.085*dx,at.y+.018,at.z-.085*dz,.088);
     }

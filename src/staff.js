@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {bartender} from './cast.js';
 import {form,faceMesh,cord} from './player.js';
 
 // The room staff share a sculpted base, with separate head and body
@@ -27,6 +28,7 @@ function combine(parts){
 export function assistant(parent,id,x,z,angle){
   const root=new T.Group();parent.add(root);root.name=['随台教练','比赛助教','吧台服务员'][id];
   root.position.set(x,-.78,z);root.rotation.y=angle;root.scale.setScalar([.985,1.018,.965][id]);
+  if(id===2)return bartender(root,x,z,angle);
   const clothes=new T.Group(),face=new T.Group(),up=new T.Vector3(0,1,0);
   const mat=value=>({color:new T.Color(value)});
   const ink=mat('#151b29'),shoe=mat('#18171b'),ivory=mat('#fff1d7'),gold=mat('#ecb66d');
@@ -56,7 +58,6 @@ export function assistant(parent,id,x,z,angle){
     const shoulder=[s*.169,1.316,0],elbow=[s*.222,1.025,.038];
     let wrist=[s*.042,.936,.188];
     if(id===0&&s===1)wrist=[.29,1.21,.18];
-    if(id===2)wrist=[s*.10,1.08,.296];
     line(shoulder,elbow,.061,shirt,.69);line(elbow,wrist,.044,shirt,.69);
     blob(clothes,shirt,...shoulder,.062,.061,.063);
     blob(clothes,shirt,...elbow,.045,.044,.043);
@@ -71,7 +72,6 @@ export function assistant(parent,id,x,z,angle){
   box(gold,-.1,1.273,.112,.062,.022,.007).rotation.y=-.48;
   for(let i=0;i<4;i++)blob(clothes,gold,0,.914+i*.054,.109-.019*Math.sin(i*.96),.006,.006,.004);
   if(id===1){box(shoe,0,.915,.156,.195,.232,.015).rotation.x=-.13;box(gold,0,1.022,.15,.08,.012,.015);}
-  if(id===2){box(shoe,0,1.12,.284,.31,.012,.19);blob(clothes,ivory,.07,1.162,.285,.039,.056,.039);}
   // Contour the cheek and chin, tint lips and add catchlights.
   const geom=faceMesh().clone(),points=geom.attributes.position,c=geom.attributes.color;
   for(let i=0;i<points.count;i++){

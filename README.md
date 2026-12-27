@@ -84,11 +84,15 @@
 
 ## 球手与巧粉
 
-[贴库瞄准](./微信版/贴库瞄准.jpg) · [跟拍](./微信版/球手绕台.jpg) · [侧拍](./微信版/球手侧拍.jpg) · [俯身](./微信版/俯身.jpg) · [架杆](./微信版/架杆.jpg) · [擦粉](./微信版/擦巧粉.jpg)
+[贴库瞄准](./微信版/贴库瞄准.jpg) · [跟拍](./微信版/球手绕台.jpg) · [侧拍](./微信版/球手侧拍.jpg) · [俯身](./微信版/俯身.jpg) · [侧拍瞄准](./微信版/球手趴台.jpg) · [回杆](./微信版/风衣球手回杆.jpg) · [架杆](./微信版/架杆.jpg) · [擦粉](./微信版/擦巧粉.jpg)
 
 每支球杆独立保存覆粉量。大力、偏心的击球消耗更多。干皮头打中杆仍能正常出球，大偏杆更容易打滑，可能出现出球变慢、旋转减弱和横向偏差。回放使用实际出球参数。粉量与滑动是手感模拟，无法用于测量真实皮头的摩擦系数。
 
-球手的头颈基于 [MakeHuman CC0 基础网格](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj)，由 Blender 4.5 裁切和调整。详见[授权说明](https://static.makehumancommunity.org/about/license.html)。服装、头发、球杆与动作由游戏生成。[球手 Blender 工程](./模型/杆杆响袋桌球-球手.blend)提供可编辑的部件和关节关键帧，材质为编辑预览。球面中的脸部轮廓与架杆接触经过简化。
+自由练球时，从默认跟拍连按两次 **C** 切到侧拍，再按 **V** 俯身。用中八或斯诺克开局就能看清手架、后手和球杆。微调瞄准时球手双脚保持站位，躯干沿杆线调整。运杆时手架留在台面，后手沿杆线回拉、送杆。远台需要架杆、贴库抬杆过高或切换沉浸观察时，镜头会回到人眼视角。
+
+3D 主角使用项目提供的 `man-in-coat-character-human-riged-model`。江景球房的[吧台人物](./微信版/吧台人物.jpg)使用 `略显严肃年轻女性.blend`，会随母球位置转头。两套模型已转换成随游戏加载的网格、骨骼和贴图，运行时不需要下载原始工程。转换步骤见 [tools/cast.py](./tools/cast.py)。两位随台助教和[旧版球手示例](./模型/杆杆响袋桌球-球手.blend)的头颈使用 [MakeHuman CC0 基础网格](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj)，详见[授权说明](https://static.makehumancommunity.org/about/license.html)。该说明仅适用于相应的基础网格。
+
+可在项目根目录运行 `node tools/pose.mjs pose.json`，再用 `blender -b --factory-startup --python tools/pose.py -- pose.json` 导出风衣球手的俯身、回杆、击球和起身示范。生成的 Blender 工程用形态键记录姿势，使用顶点颜色预览。
 
 ## 开发
 

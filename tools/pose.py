@@ -46,6 +46,16 @@ for rec in data:
     nodes.append(o)
     o.parent=base if rec['parent']==-1 else nodes[rec['parent']]
     o.rotation_mode='QUATERNION'
+    if rec.get('deformations'):
+        # The imported player is one continuous mesh. Bake each evaluated
+        # pose, keeping the cue and joint markers separately editable.
+        o.shape_key_add(name='Basis')
+        for f,points in rec['deformations']:
+            key=o.shape_key_add(name='姿势 %02d'%f,from_mix=False)
+            key.data.foreach_set('co',points)
+            for frame,value in [(f-2,0),(f,1),(f+2,0)]:
+                key.value=value
+                key.keyframe_insert('value',frame=frame)
     if not m:o.empty_display_size=.025
     for f,p in rec['poses']:
         o.location=p[:3]
@@ -77,10 +87,11 @@ for area in bpy.context.screen.areas:
         space.overlay.show_overlays=False
         space.shading.color_type='VERTEX'
         space.shading.type='MATERIAL'
-target=pathlib.Path(__file__).resolve().parents[1]/'模型'/'杆杆响袋桌球-球手.blend'
+target=pathlib.Path(__file__).resolve().parents[1]/'模型'/'风衣球手-运杆示范.blend'
 target.parent.mkdir(exist_ok=True)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(target),compress=True)
 bpy.ops.wm.open_mainfile(filepath=str(target))
-assert len(bpy.data.objects)>90 and bpy.data.objects.get('头颈') and bpy.data.objects.get('球杆')
+assert bpy.data.objects.get('头颈') and bpy.data.objects.get('球杆')
+assert len(bpy.data.objects['Man in Coat'].data.shape_keys.key_blocks)==38
 print(len(bpy.data.objects),'objects,',len(bpy.data.actions),'actions',target.stat().st_size,'bytes')

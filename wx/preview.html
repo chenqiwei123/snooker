@@ -34,7 +34,7 @@ let visible=true;
 window.wx={
   pickLayoutPhoto:()=>window.openLayoutPhoto(),
   createCanvas(){if(visible){visible=false;return table;}return document.createElement('canvas');},
-  createImage(){const img=new Image();Object.defineProperty(img,'src',{set(){img.setAttribute('src',icon);}});return img;},
+  createImage(){const img=new Image();Object.defineProperty(img,'src',{set(path){img.setAttribute('src',path.startsWith('data:image/')?path:icon);}});return img;},
   getWindowInfo(){return {windowWidth:table.clientWidth,windowHeight:table.clientHeight,pixelRatio:2};},
   getMenuButtonBoundingClientRect(){return {top:Math.max(15,table.clientHeight*.038)};},
   getStorageSync:k=>localStorage.getItem('preview.'+k),

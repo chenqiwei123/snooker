@@ -139,11 +139,11 @@ export class TableCamera {
     if(animate){this.entry=prior;this.bend=now;}
   }
   stand(now=this.now(),animate=true){
-    const w=this.station,c=this.camera;
+    const w=this.station,c=this.camera,shot=this.fixed??w?.lastPose,profile=this.profileShot;
     this.preset('free');
     if(!w)return;
     w.stop();w.blend=0;w.lean=0;w.last=now;this.walk=w;
-    if(animate)this.rise={start:now,eye:c.position.clone(),q:c.quaternion.clone(),fov:c.fov};
+    if(animate)this.rise={start:now,eye:c.position.clone(),q:c.quaternion.clone(),fov:c.fov,shot,profile};
   }
   // Keep the whole table on screen while the body walks the rails from where the last shot was
   // taken to the next stance. The camera never follows the walker here.
@@ -254,6 +254,7 @@ export class TableCamera {
     const {L,W,r}=game.bed, portrait=h>w,vertical=h>w*1.38;
     c.aspect=w/h;
     c.up.copy(up);
+    this.profileShot=false;
     if(this.walk&&!this.walk.defer){
       const w=this.walk,from=this.rise;
       const u=from?clamp((now-from.start)/760,0,1):1,k=u*u*(3-2*u);
@@ -286,6 +287,25 @@ export class TableCamera {
         c.updateProjectionMatrix();c.updateMatrixWorld();
       }else stanceCamera(c,pose,this.zoom,t,this.gaze,this.hand,bottomLimit);
       this.basePitch=pose.eyePitch;
+      // Preserve the side view through delivery for reachable shots.
+      // Looking around, a long rest or a tight rail uses the eye camera.
+      const player=this.station;
+      if(player)player.lastPose=pose;
+      if(player?.profile&&!this.scanning&&!this.gaze.wide&&!this.gaze.manual&&!this.immersive&&!pose.long&&pose.clear&&pose.rise<.20){
+        const w=player,back=(pose.x-w.x)*pose.dx+(pose.z-w.z)*pose.dz;
+        if(back>.89&&back<1.43){
+          this.profileShot=true;
+          const t=this.entry?.blend??1;
+          const side=(portrait?2.12:1.59)/this.zoom;
+          const eye=v3(w.x-pose.dz*side*this.hand+.24*pose.dx,.50,w.z+pose.dx*side*this.hand+.24*pose.dz);
+          const target=v3(w.x+pose.dx*.37,.20,w.z+pose.dz*.37);
+          if(this.entry){c.position.copy(w.eye);c.quaternion.copy(w.q);c.fov=w.fov;}
+          c.position.lerp(eye,t);
+          c.quaternion.slerp(new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(eye,target,up)),t);
+          c.fov+=((portrait?70:46)-c.fov)*t;
+          c.updateMatrixWorld();c.updateProjectionMatrix();
+        }
+      }
       if(this.cueBlend){
         const b=this.cueBlend,u=clamp((now-b.start)/b.duration,0,1),k=u*u*(3-2*u);
         c.position.lerpVectors(b.fromPos,c.position,k);

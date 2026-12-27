@@ -154,19 +154,22 @@ test('球手精模、近台手架、远台架杆与上粉各自只在对应的�
   v.load(g);v.setRoom(true);v.walkAround();v.draw(options);
   const table=v.active;
   assert.ok(table.actor.root.visible&&table.cue.visible);
-  let face=false;
-  table.actor.skull.traverse(o=>{
-    if(o.geometry?.attributes.color&&o.geometry.attributes.position.count===7873){
-      face=true;assert.equal(o.geometry.index.count,15661*3);
-    }
-  });
-  assert.ok(face);assert.ok(table.m.optics.head.value.w>0);
+  const bar=v.loft.root.getObjectByName('吧台服务员').getObjectByName('Slightly Tense Girl');
+  assert.ok(bar.isSkinnedMesh&&bar.skeleton.getBoneByName('Head'));
+  const {body,skull}=table.actor;
+  assert.ok(body.isSkinnedMesh&&body.skeleton.bones.includes(skull));
+  assert.equal(body.name,'Man in Coat');
+  assert.ok(body.geometry.attributes.uv&&body.geometry.attributes.skinWeight);
+  assert.ok(table.m.optics.head.value.w>0);
   v.draw({...options,chalking:{progress:.55}});
   assert.ok(table.chalk.root.visible&&!table.actor.root.visible);
   assert.equal(table.m.optics.head.value.w,0);
   v.walk.cycle();v.draw(options);assert.ok(!table.actor.root.visible&&!table.chalk.root.visible);
   v.walk.cycle();v.draw(options);assert.ok(table.actor.root.visible);
-  v.lower(0,false);v.draw(options);assert.ok(table.hand.visible&&!table.actor.root.visible);
+  v.lower(0,false);v.draw(options);
+  assert.ok(v.profileShot&&table.actor.root.visible&&!table.hand.visible);
+  v.stand(0,false);v.walk.cycle();v.lower(0,false);v.draw(options);
+  assert.ok(table.hand.visible&&!table.actor.root.visible);
   v.lock(spin,0);g.strike(58,0,0);g.report.time=.16;v.draw(options);
   assert.ok(table.hand.visible&&table.cue.visible);
   g.report.time=.92;v.draw(options);assert.ok(!table.cue.visible);
@@ -174,3 +177,30 @@ test('球手精模、近台手架、远台架杆与上粉各自只在对应的�
   v.lower(0,false);v.draw(options);assert.ok(!table.hand.visible&&table.support.rest.visible&&table.extension.visible);
   v.stand(0,false);v.draw(options);assert.ok(!table.support.rest.visible&&!table.extension.visible);
 });
+
+for(const mode of ['eight','snooker'])for(const hand of [1,-1]){
+  test(mode+(hand===1?' 右':' 左')+'手侧拍微调保持脚位，运杆固定手架，击球后沿原杆线起身',t=>{
+    const v=testView(t),g=new Practice(mode);
+    v.hand=hand;v.load(g);v.setRoom(true);v.walkAround();v.walk.profile=true;v.draw(options);
+    v.lower(0,false);v.draw(options);
+    assert.ok(v.profileShot);
+    const {actor,cue}=v.active,{bones}=actor;
+    assert.equal(actor.root.scale.x,hand);
+    const foot=bones.RightFoot.position.clone(),head=actor.skull.position.clone();
+    g.angle+=.06;v.draw(options);
+    assert.ok(v.profileShot&&actor.skull.position.distanceTo(head)>.03);
+    assert.ok(foot.distanceTo(bones.RightFoot.position)<1e-6);
+    const bridge=bones.LeftHand.position.clone(),elbow=bones.RightForeArm.position.clone();
+    const wrist=bones.RightHand.position.clone(),tip=cue.position.clone();
+    v.draw({...options,stroke:.15});
+    assert.ok(bridge.distanceTo(bones.LeftHand.position)<1e-6);
+    assert.ok(elbow.distanceTo(bones.RightForeArm.position)<.035);
+    assert.ok(wrist.distanceTo(bones.RightHand.position)>.075);
+    assert.ok(Math.abs(tip.distanceTo(cue.position)-.15)<.004);
+    v.lock(spin,0);g.strike(58,0,0);g.report.time=.16;g.cue.x+=.4;
+    v.draw(options);
+    assert.ok(v.profileShot&&bridge.distanceTo(bones.LeftHand.position)<1e-6);
+    v.now=()=>400;v.stand(400,true);v.draw(options);
+    assert.ok(actor.root.visible&&bridge.distanceTo(bones.LeftHand.position)<1e-6);
+  });
+}

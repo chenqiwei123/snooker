@@ -16,8 +16,9 @@ export class Walk{
     p.lineTo(-L-r,-W);p.absarc(-L,-W,r,2*h,3*h,false);
     this.length=p.getLength();
     this.dist=this.goal=this.spot(g);
+    const start=this.at(this.dist);this.x=start.x;this.z=start.y;
     this.last=now;this.zoom=1;this.height=1.05;this.floor=mode==='eight'?-.78:-.822;
-    this.lean=0;this.moving=false;this.step=0;this.stride=0;
+    this.lean=0;this.gait=0;this.moving=false;this.step=0;this.stride=0;
   }
   at(s){return this.path.getPoint(((s/this.length)%1+1)%1);}
   // Invert the stance geometry. The cue line runs beside the body's
@@ -94,8 +95,9 @@ export class Walk{
     }
     const shift=this.dist-prior+(this.manualStep||0);
     this.manualStep=0;
-    this.step+=Math.abs(shift)*Math.PI/.47;
+    this.step+=Math.abs(shift)*Math.PI/.28;
     this.stride=shift&&dt?clamp(shift/dt,-1,1):0;
+    this.gait+=(this.stride-this.gait)*(1-Math.exp(-dt*14));
     this.moving=!!(this.held||this.goal!==this.dist||this.stride);
     const p=this.at(this.dist);this.x=p.x;this.z=p.y;
     return dt;
@@ -138,7 +140,7 @@ export class Walk{
     }
     if(this.profile){
       const d=(portrait?1.42:1.28)/this.zoom;
-      c.position.set(p.x+(dx*.69+dz*.85)*d,this.height-.23+headBob,p.y+(dz*.69-dx*.85)*d);
+      c.position.set(p.x+(dx*.69-dz*.85*this.hand)*d,this.height-.23+headBob,p.y+(dz*.69+dx*.85*this.hand)*d);
       c.fov=portrait?54:42;
       c.lookAt(p.x+dx*.15,.65-.24*this.lean,p.y+dz*.15);
       c.updateMatrixWorld();c.updateProjectionMatrix();

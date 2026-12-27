@@ -24,7 +24,7 @@ let loadingScreen=$('opening');
 const options={power:65,spin:{x:0,y:0},assist:false,placing:false,stroke:0};
 let view,game,club,sound=true,shot=null,elapsed=0,last=0,queued=false,timer,gesture;
 let pending=[],computerTimer,automatic=false,manual={power:65,x:0,y:0},botShot=null;
-let arranging=false;
+let arranging=false,idleFrame;
 let hand=null,preference=false,cinema,auto=true,tipState;
 try{tipState=JSON.parse(localStorage.getItem('cuecraft-tips'));}catch{}
 const tips=new Tips(tipState);
@@ -362,6 +362,10 @@ function render(now){
   $('miniTable').hidden=!view.fixed||!view.gaze.wide;
   if(!$('miniTable').hidden)drawMap($('map'),game);
   if(busy()||view.bend!=null||view.rise||view.walk?.moving)schedule();
+  else if(!document.hidden&&!modal()&&(view.walk||view.station?.profile||view.real&&view.mode!=='top')){
+    clearTimeout(idleFrame);
+    idleFrame=setTimeout(schedule,view.walk||view.station?.profile?54:120);
+  }
 }
 function closePanels(){
   for(const n of ['spin','camera']){$(n+'Panel').hidden=true;$(n).setAttribute('aria-expanded','false');}
