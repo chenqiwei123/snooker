@@ -296,14 +296,15 @@ export function loft(parent){
     if(Math.abs(i)===1.5)light.part(cylinder,trim,i*panels.spacing,2.14,side*.29,.008,1.48,.008,'#17181b');
   }
   light.finish();
-  return {root,lamp,update(camera,bed,cue={x:0,z:0}){
+  const bar=root.getObjectByName('吧台服务员');
+  return {root,lamp,bar,update(camera,bed,cue={x:0,z:0},now,beat,visit){
     const eye=camera.position;
-    for(const [pose,angle] of staff)pose(eye,cue,angle);
+    for(const [pose,angle] of staff)pose(eye,cue,angle,now,beat,visit);
     ceiling.visible=eye.y<2.72;lamp.visible=eye.y<1.27;
     // Keep the camera clear of any geometry behind the rail when zooming or orbiting.
     wallGroups.forEach((group,i)=>{
       const a=i*half;
-      group.visible=eye.y<2.7&&-eye.x*Math.sin(a)-eye.z*Math.cos(a)<3.75;
+      group.visible=(i===3&&visit?.bar)||eye.y<2.7&&-eye.x*Math.sin(a)-eye.z*Math.cos(a)<3.75;
       group.position.y=bed.mode==='snooker'?-.042:0;
     });
   }};

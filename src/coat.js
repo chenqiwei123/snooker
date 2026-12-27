@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {expression} from './people.js';
 import {cast} from './cast.js';
 import {clamp} from './game.js';
 
@@ -41,7 +42,9 @@ export function coatPlayer(root){
     }
     child(side+'Thumb',side+'Hand',q.clone().multiply(Q(grip?.74:-.23,s*(grip?.62:.41),grip?.3:.27)));
   }
-  function update(w,cue,now=performance.now()){
+  function update(w,cue,now=performance.now(),beat,visit){
+    const f=expression('coat',now,beat,visit,w.lean);
+    body.material.userData.express(f);
     const b=w.lean,travel=w.gait??w.stride,step=w.step,move=travel*(1-b);
     const swing=Math.sin(step)*move,breath=Math.sin(now*.00166)*(1-b);
     root.position.set(w.x,w.floor,w.z);root.rotation.y=w.yaw;root.scale.x=w.hand??1;
@@ -64,9 +67,11 @@ export function coatPlayer(root){
     child('Spine','Hips',Q(.04+pitch*.87,twist*.82,.036*b));
     child('Spine1','Spine',Q(.042+pitch,twist,.042*b-.02*swing));
     child('Spine2','Spine1',Q(.046+pitch+.007*breath,twist,.045*b-.04*swing).premultiply(Q(0,0,-.24*b)));
-    child('Neck','Spine2',Q(.095+.88*b,twist*.6,0));
-    child('Head','Neck',Q((w.nod??.29)*.62*(1-b)+.17*b+.008*breath,
-      ((w.glance??0)-.105*swing)*(1-b),.038*b-.017*swing));
+    const nod=f.chat?-.055:(w.nod??.29)*.62;
+    const gaze=f.chat?.17:(w.glance??0)-.105*swing;
+    child('Neck','Spine2',Q(.095+.88*b+f.pitch*.32,twist*.6+f.turn*.43,0));
+    child('Head','Neck',Q((nod+f.pitch)*(1-b)+.17*b+.008*breath,
+      (gaze+f.turn)*(1-b),.038*b-.017*swing+f.roll));
 
     skull.position.x-=.041*b;
     skull.position.y-=.014*b;
@@ -113,6 +118,13 @@ export function coatPlayer(root){
       link(side+'Shoulder',side+'Arm',clav,shoulder);
       const wrist=s<0?backHand:V(.277,.883,.044-.122*swing).lerp(bridge,ease(b));
       const pole=s<0?V(-.34+.31*b,.14+1.65*b,-1+.84*b):V(.34+.72*b,.14-.20*b,-1+.92*b);
+      if(s>0&&f.raise){
+        // Free hand only. Bring the wrist forward before lifting and
+        // opening the palm, keeping the elbow below the shoulder.
+        wrist.lerp(V(.232,1.487,.122),f.raise);
+        wrist.z+=.08*Math.sin(pi*f.raise);
+        pole.lerp(V(.53,-1,-.18),f.raise);
+      }
       const elbow=joint(shoulder,wrist,pole,.293,.279);
       if(s<0){
         // During the stroke the elbow is supported by the shoulder. The
@@ -125,6 +137,7 @@ export function coatPlayer(root){
       link(side+'Arm',side+'ForeArm',shoulder,elbow);
       link(side+'ForeArm',side+'Hand',elbow,wrist);
       const handQ=s<0?gripQ:Q(.05-.41*b,-1.53*b,-1.50*(1-b)-.044*b);
+      if(s>0&&f.raise)handQ.slerp(Q(0,-1.46,1.54).premultiply(Q(0,0,f.wave)),ease(f.raise*1.77));
       place(side+'Hand',wrist,handQ);fingers(side,handQ,s<0);
     }
     root.updateMatrixWorld(true);

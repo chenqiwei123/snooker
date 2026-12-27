@@ -17,7 +17,7 @@ export class TableCamera {
   }
   now(){return performance.now();}
   preset(mode){
-    this.station=null;this.scanning=false;this.showTools=false;
+    this.visit=null;this.station=null;this.scanning=false;this.showTools=false;
     this.immersive=false;this.detail=null;this.walk=this.entry=null;this.cueBlend=null;
     this.mode=mode;this.zoom=1;this.fixed=null;this.bend=null;this.rise=null;this.gaze={yaw:0,tilt:0,wide:false};
     this.azimuth=0;

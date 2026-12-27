@@ -12,6 +12,7 @@ import {TableLens} from './lens.js';
 import {RoomProbe,packOptics,contactShadow} from './optics.js';
 import { room } from './room.js';
 
+import {observe,conversation,followEyes} from './people.js';
 import {TableCamera} from './camera.js';
 const half=Math.PI/2;
 const v3=(...args)=>new T.Vector3(...args);
@@ -220,6 +221,28 @@ export class View extends TableCamera {
     this.renderer.setPixelRatio(Math.min(2,Math.max(devicePixelRatio,1.35),Math.sqrt(4800000/(innerWidth*innerHeight))));
     this.renderer.setSize(innerWidth,innerHeight,false);
   }
+  interact(action){
+    conversation(this,action);
+  }
+  lookHere(x,y){
+    if(this.visit)followEyes(this.visit,(2*x/this.width-1)*(this.visit.bar?1:this.hand),1-2*y/this.height,this.now());
+  }
+  portrait(){
+    const w=this.walk,c=this.camera,bar=this.visit.bar;
+    const floor=w.floor;
+    if(bar){
+      c.position.set(3.88,floor+1.58,.64);
+      c.lookAt(5.10,floor+1.485,.646);
+    }else{
+      const yaw=w.yaw+.17*this.hand;
+      const narrow=clamp((1-c.aspect)*3,0,1),back=.88+.27*narrow;
+      const side=(.025+.061*narrow)*this.hand;
+      c.position.set(w.x+back*Math.sin(yaw),floor+1.69,w.z+back*Math.cos(yaw));
+      c.lookAt(w.x+side*Math.cos(yaw),floor+1.605,w.z-side*Math.sin(yaw));
+    }
+    c.fov=2*Math.atan((bar?.245:.35)/Math.min(1,c.aspect*1.17))*180/Math.PI;
+    c.updateProjectionMatrix();c.updateMatrixWorld();
+  }
   draw({power,spin,assist,chalking=null,coating=.74,stroke=0,placing=false,returning=null,waiting=false,movie=null}){
     const {active:t,camera}=this;
     const game=movie?.game||this.game;
@@ -229,19 +252,23 @@ export class View extends TableCamera {
     const pose=this.fixed||this.rise?.shot||shaft(game,spin);
     if(this.station&&pose.edge>1.12&&pose.clear)pose.long=true;
     this.frame(pose);
+    const now=this.now(),beat=movie?null:observe(this,game,now);
+    if(this.visit&&(!this.walk||game.moving||chalking||movie))this.visit=null;
+    if(this.visit)this.portrait();
     const profile=this.profileShot||this.rise?.profile;
     const walking=this.walk||this.entry||(profile?this.station:null);
     const staging=!!(walking||chalking);
     if(t.actor)t.actor.root.visible=false;
     if(t.chalk)t.chalk.root.visible=false;
-    this.closeUp=!!chalking;
+    this.closeUp=!!chalking||!!this.visit;
     cue.userData.chalk.color.set('#684531').lerp(new T.Color('#559fbd'),chalking?Math.max(coating,Math.min(1,chalking.progress*1.6)):coating);
     if(chalking){
       t.chalk??=chalkScene(t.root);t.chalk.root.visible=true;t.chalk.update(chalking,this,cue);
     }
     t.m.loftMode.value=Number(this.real);
     t.floor.scale.setScalar(this.real?13.36/60:1);
-    if(this.real)this.loft.update(camera,game.bed,game.cue);
+    const watching=game.moving&&game.balls[game.report?.first]||game.cue;
+    if(this.real)this.loft.update(camera,game.bed,watching,now,beat,this.visit);
     else if(!this.classic.children.length)room(this.classic);
     this.probe.bind(this,t);
     const suggested=!placing&&!staging&&!this.detail&&!this.immersive&&game.drill?.solo&&game.drill.coaching&&!game.moving&&game.drill.solution;
@@ -313,7 +340,7 @@ export class View extends TableCamera {
         t.hand.scale.y=clamp((y+rise*(distance-contact))/.045,.75,1.36);
       }
     }
-    if(!chalking&&walking&&!walking.first&&(profile||(walking.blend??0)<.64)){
+    if(!chalking&&walking&&(!walking.first||this.visit)&&(profile||(walking.blend??0)<.64)){
       cue.visible=true;
       t.actor??=player(t.root);t.actor.root.visible=true;
       if(this.profileShot&&!this.entry){
@@ -323,10 +350,10 @@ export class View extends TableCamera {
       walking.address=(x-walking.x)*si+(z-walking.z)*co;
       walking.bridge=v3(((handX-walking.x)*co-(handZ-walking.z)*si)*(walking.hand??1),
         -walking.floor+.037,(handX-walking.x)*si+(handZ-walking.z)*co);
-      t.actor.update(walking,cue,this.now());
+      t.actor.update(walking,cue,now,beat,this.visit);
       t.shadow.visible=t.hand.visible=false;
     }
-    if(!chalking&&walking?.first&&(walking.blend??0)<.36)cue.visible=t.shadow.visible=t.hand.visible=false;
+    if(!chalking&&!this.visit&&walking?.first&&(walking.blend??0)<.36)cue.visible=t.shadow.visible=t.hand.visible=false;
     if(chalking){t.shadow.visible=t.hand.visible=false;cue.visible=true;}
     const head=t.m.optics.head.value;
     head.w=0;

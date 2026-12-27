@@ -46,13 +46,17 @@ test('WeChat eight-shot test restores at question boundaries and grades once',()
   assert.equal(s.panel,'record');assert.equal(s.book.tests.length,1);
   assert.equal(s.book.tests[0].sections.length,3);
 });
-test('WeChat same-screen foul, race and computer first shot',()=>{
+test('WeChat same-screen foul, race and computer first shot',t=>{
   const {s,create}=setup();s.config.race=2;s.start('local');s.power=3;
   s.fire({power:s.power,draw:.65,speed:3,gap:.012},false,1000);settle(s,1000);
   assert.equal(s.g.match.turn,1);assert.equal(s.g.match.stats[0].fouls,1);
   assert.equal(s.g.match.hand,'line');
   s.giveUp();s.next();assert.equal(s.g.match.number,2);assert.deepEqual(s.g.match.frames,[1,0]);
+  // A random successful break can start a legal second shot before the
+  // end of the observation sequence. Test this single break without jitter.
+  const jitter=t.mock.method(Math,'random',()=>.5);
   s.config.first=1;s.start('cpu');s.advance(s.botTime+1,.01);
+  jitter.mock.restore();
   assert.ok(cpu(s.g)&&s.shot.bot);
   settle(s,s.botTime+1);
   assert.equal(create().g.shots,1);

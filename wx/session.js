@@ -306,7 +306,7 @@ export class Session {
       if(this.tips.advance(now)){this.message='已擦巧粉 · 偏杆抓力恢复';this.save();}
       return !!this.tips.job;
     }
-    if(this.tips.needsChalk(this.cueIndex)&&this.ready&&!this.placing&&!this.panel&&!this.drag&&!this.hand&&!v.walk?.moving&&!v.scanning&&!v.detail&&!this.orbit){
+    if(this.tips.needsChalk(this.cueIndex)&&!v.visit&&this.ready&&!this.placing&&!this.panel&&!this.drag&&!this.hand&&!v.walk?.moving&&!v.scanning&&!v.detail&&!this.orbit){
       this.chalk(now);return true;
     }
     if(v.walk&&!v.walk.defer&&!this.locked&&!cpu(g))return !!(v.walk.moving||v.rise);

@@ -149,6 +149,35 @@ test('微信版球面特写、环绕、返回、沉浸趴台及黑八选袋互�
   tap('选袋');assert.equal(s.panel,'call');assert.ok(!s.shot);
 });
 
+test('微信互动按钮与触屏视线不改变站位、比分和球位，吧台特写退出后恢复场景',t=>{
+  const v=testView(t),s=new Session({getStorageSync(){},setStorageSync(){}},v,{unlock(){}});
+  const hud=new Hud(dummyCanvas().getContext(),s,{w:390,h:780,top:30,bottom:14,scale:1});
+  const input=bindTouches(s,hud,()=>{}),buttons=new Map(),button=hud.button.bind(hud);
+  hud.button=(x,y,w,h,text,...args)=>{buttons.set(text,{x:x+w/2,y:y+h/2});button(x,y,w,h,text,...args);};
+  const tap=text=>{
+    buttons.clear();hud.draw();const p=buttons.get(text);assert.ok(p,text);
+    input.start({touches:[p]});input.end({changedTouches:[p]});
+  };
+  let clock=100;v.now=()=>clock;v.width=390;v.height=780;v.setRoom(true);
+  begin(s.g,{kind:'local'});s.g.match.hand=null;v.walkAround();v.draw(options);
+  const camera=v.camera.position.clone(),dist=v.walk.dist,before=JSON.stringify(s.g);
+  const parent=v.loft.bar.parent,grip=v.active.actor.bones.RightHand.position.clone();
+  tap('互动');v.draw(options);
+  tap('打招呼');clock=900;v.draw(options);
+  assert.ok(v.active.actor.bones.LeftHand.position.y>1.41);
+  assert.ok(grip.distanceTo(v.active.actor.bones.RightHand.position)<.001);
+  tap('去吧台');clock=1000;v.draw(options);
+  assert.ok(v.visit.bar&&v.loft.bar.parent===parent&&parent.visible);
+  const p={x:135,y:260},q={x:333,y:100};
+  input.start({touches:[p]});input.move({touches:[q]});input.end({changedTouches:[q]});
+  assert.ok(v.visit.look.x>.5);
+  tap('聊球形');tap('回球桌');clock=1100;v.draw(options);
+  assert.ok(!v.visit&&camera.distanceTo(v.camera.position)<1e-6);
+  assert.equal(v.walk.dist,dist);assert.equal(JSON.stringify(s.g),before);
+  v.setRoom(false,false);v.interact('open');v.interact('swap');assert.equal(v.visit.bar,false);
+  v.preset('top');assert.equal(v.visit,null);
+});
+
 test('球手精模、近台手架、远台架杆与上粉各自只在对应的机位显示',t=>{
   const v=testView(t),g=new Practice('eight');
   v.load(g);v.setRoom(true);v.walkAround();v.draw(options);

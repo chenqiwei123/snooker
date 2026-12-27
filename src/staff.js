@@ -101,14 +101,19 @@ export function assistant(parent,id,x,z,angle){
   if(id===0)blob(face,hair,0,.108,-.122,.054,.172,.042).rotation.x=.31;
   const body=combine(clothes),head=combine(face);root.add(body,head);
   head.position.y=1.389;head.scale.set(.927,.965,.955);
-  return (eye,cue,rotation)=>{
+  return (eye,cue,rotation,now=performance.now(),beat)=>{
     const dx=eye.x*Math.cos(rotation)-eye.z*Math.sin(rotation)-x;
     const dz=eye.z*Math.cos(rotation)+eye.x*Math.sin(rotation)-z;
     root.visible=dz>.54||Math.abs(dx)>1.05;
     if(!root.visible)return;
     const u=cue.x*Math.cos(rotation)-cue.z*Math.sin(rotation)-x;
     const v=cue.z*Math.cos(rotation)+cue.x*Math.sin(rotation)-z;
+    const t=beat?(now-beat.time)*.001-id*.19:4;
+    const response=t>0&&t<1.45?Math.sin(t*Math.PI/1.45)**2:0;
+    const nod=beat?.kind==='pot'?response*.23*Math.sin(t*8):0;
     head.rotation.y=T.MathUtils.clamp(Math.atan2(u,v)-angle,-.58,.58);
-    head.rotation.x=id===2?.29:Math.atan2(.76,Math.hypot(u,v))*.68;
+    head.rotation.x=Math.atan2(.76,Math.hypot(u,v))*.68+nod;
+    head.rotation.z=(beat?.kind==='foul'?.11*response:0)+.012*Math.sin(now*.00146+id);
+    body.scale.y=1+.0016*Math.sin(now*.00182+id);
   };
 }

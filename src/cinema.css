@@ -177,6 +177,17 @@ body.looking #watch{color:#ffe2a2}
 body.manual .powerBox{padding-right:28px}
 #chalk{font-size:13px;background:#31597688;color:#c9eaff;border:1px solid #8dcfff66;padding:2px 9px;border-radius:10px}
 #chalk.dry{color:#ffce91;border-color:#cd8a48;background:#643611}
+#meet{position:fixed;right:3vw;top:max(18px,env(safe-area-inset-top));z-index:4;background:#0a1e20e6;border:1px solid #ecce8a73;border-radius:22px;color:#ffdf9b;font-size:14px;padding:10px 17px}
+#conversation{position:fixed;bottom:max(4vh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:4;width:min(94vw,536px);color:#fff8e9;border:1px solid #cbb58766;background:#08191ce8;border-radius:21px;backdrop-filter:blur(12px);padding:14px;box-shadow:0 8px 30px #0005}
+#conversation div{font-size:15px;line-height:1.65;padding:0 5px 12px}
+#who{color:#ffda95;margin-right:14px}
+#conversation nav{display:flex;gap:6px}
+#conversation button{flex:1;color:#fff6e3;background:#203c3f;border-radius:14px;padding:12px 0;font-size:14px;white-space:nowrap}
+#conversation #leaveChat{background:#f9cf85;color:#172224;font-weight:700}
+#conversation button:hover,#meet:hover{filter:brightness(1.22)}
+#conversation[hidden],#meet[hidden],body.arranging #meet{display:none}
+@media(max-width:510px){#meet{padding:8px 10px;font-size:12px}body.walking #walkInfo{max-width:68vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#conversation{padding:10px}#conversation button{font-size:12px}#conversation div{font-size:14px}}
+@media(max-height:460px){#conversation{bottom:6px;padding:7px}#conversation div{padding-bottom:4px;font-size:13px}#conversation button{padding:7px}}
 #walkInfo{position:fixed;bottom:auto;line-height:1.45;top:max(18px,env(safe-area-inset-top));left:3vw;z-index:2;color:#eee9dd;background:#0a1519c9;border:1px solid #ffffff2b;padding:9px 15px;border-radius:20px;pointer-events:none;font-size:13px}
 #walkInfo strong{color:#ffd992;margin-right:14px;letter-spacing:1px}
 @media(max-width:420px){#walkInfo{font-size:12px;max-width:94vw}}

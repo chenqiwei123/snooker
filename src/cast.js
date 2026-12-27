@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {unzlibSync} from 'three/addons/libs/fflate.module.js';
+import {faceMaterial} from './face.js';
+import {expression} from './people.js';
 import coat from './cast/coat.js';
 import bar from './cast/bar.js';
 
@@ -39,6 +41,10 @@ function geometry(asset){
     geo.setAttribute(key,new T.BufferAttribute(array,size,normalized));
   const index=raw.slice(23*n);
   geo.setIndex(new T.BufferAttribute(new Uint16Array(index.buffer,index.byteOffset,index.byteLength/2),1));
+  const eyes=new Uint8Array(n);
+  const part=asset.parts.find(p=>p[0]==='Eyes');
+  if(part)for(let i=part[1];i<part[1]+part[2];i++)eyes[geo.index.array[i]]=1;
+  geo.setAttribute('eyePart',new T.BufferAttribute(eyes,1));
   return geo;
 }
 function loadMaterial(asset){
@@ -75,6 +81,7 @@ function loadMaterial(asset){
     image.src='data:image/jpeg;base64,'+asset[key];
   }
   try{read('diffuse');read('normal');}catch{}
+  faceMaterial(m,asset===bar);
   return m;
 }
 
@@ -105,20 +112,24 @@ export function cast(parent,role){
 }
 
 export function bartender(root,x,z,angle){
-  const {bones,child}=cast(root,'bar');
+  const {body,child}=cast(root,'bar');
   root.scale.setScalar(1.035);
   let yaw=0,pitch=0,last;
-  return (eye,cue,a,now=performance.now())=>{
+  return (eye,cue,a,now=performance.now(),beat,visit)=>{
+    const f=expression('bar',now,beat,visit);
+    body.material.userData.express(f);
     const u=cue.x*Math.cos(a)-cue.z*Math.sin(a)-x;
     const v=cue.z*Math.cos(a)+cue.x*Math.sin(a)-z;
     const dt=last==null?1:Math.min(.1,Math.max(0,(now-last)*.001));last=now;
     const t=now*.001,k=1-Math.exp(-dt*5);
-    yaw+=(T.MathUtils.clamp(Math.atan2(u,v)-angle,-.36,.36)-yaw)*k;
-    pitch+=(T.MathUtils.clamp(Math.atan2(.72,Math.hypot(u,v))-.065,0,.22)-pitch)*k;
+    const aim=f.chat?.12:T.MathUtils.clamp(Math.atan2(u,v)-angle,-.36,.36);
+    const tilt=f.chat?-.067:T.MathUtils.clamp(Math.atan2(.72,Math.hypot(u,v))-.065,0,.22);
+    yaw+=(aim+f.turn-yaw)*k;
+    pitch+=(tilt+f.pitch-pitch)*k;
     const breath=Math.sin(t*1.68+.45);
     const set=(name,from,rx,ry,rz)=>child(name,from,new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')));
     set('Chest','Base',.007*breath,yaw*.20,.011*Math.sin(t*.61));
     set('Neck','Chest',pitch*.45,yaw*.6,-.012);
-    set('Head','Neck',pitch+.009*breath,yaw+.017*Math.sin(t*.75),-.024);
+    set('Head','Neck',pitch+.009*breath,yaw+.017*Math.sin(t*.75),-.064+f.roll);
   };
 }

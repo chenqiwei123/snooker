@@ -173,8 +173,18 @@ function ready(){
   document.body.classList.add('manual');
   document.body.classList.toggle('walking',!!(view.walk||view.entry));
   document.body.classList.toggle('chalking',!!tips.job);
-  $('walkBar').hidden=!view.walk||!!tips.job;
-  $('walkInfo').hidden=!view.walk||busy();
+  $('meet').hidden=!view.walk||!!view.visit||unavailable()||!!view.walk.defer;
+  $('conversation').hidden=!view.visit;
+  if(view.visit){
+    $('who').textContent=view.visit.bar?'吧台':'球手';
+    $('line').textContent=view.visit.text;
+    $('swapPerson').hidden=!view.real;
+    $('swapPerson').textContent=view.visit.bar?'看球手':'去吧台';
+    $('lastShot').hidden=!game.report;
+    $('placeAgain').hidden=true;
+  }
+  $('walkBar').hidden=!view.walk||!!tips.job||!!view.visit;
+  $('walkInfo').hidden=!view.walk||busy()||!!view.visit;
   if(view.walk){
     const table=pool(game)?'中式八球':'斯诺克';
     $('walkScore').textContent=m?player(m)+' · '+targetName(game)+'　'+m.score.join(' ∶ '):table+'　'+game.shots+' 杆 · 已进 '+game.potted+' 球';
@@ -299,7 +309,7 @@ function render(now){
   }
   let dt=last?Math.min(.1,(now-last)/1000):0;
   last=now;
-  if(tips.needsChalk(view.cueIndex)&&!unavailable()&&!modal()&&!view.walk?.moving&&!view.walk?.defer&&!pointers.size)chalk();
+  if(tips.needsChalk(view.cueIndex)&&!view.visit&&!unavailable()&&!modal()&&!view.walk?.moving&&!view.walk?.defer&&!pointers.size)chalk();
   if(tips.advance(now)){saveTips();ready();notify('已擦巧粉 · 偏杆抓力恢复');}
   options.chalking=tips.job;options.coating=tips.at(view.cueIndex);
   if(pending.length){
@@ -364,7 +374,7 @@ function render(now){
   if(busy()||view.bend!=null||view.rise||view.walk?.moving)schedule();
   else if(!document.hidden&&!modal()&&(view.walk||view.station?.profile||view.real&&view.mode!=='top')){
     clearTimeout(idleFrame);
-    idleFrame=setTimeout(schedule,view.walk||view.station?.profile?54:120);
+    idleFrame=setTimeout(schedule,view.visit?30:view.walk||view.station?.profile?54:120);
   }
 }
 function closePanels(){
@@ -653,6 +663,13 @@ function listen(){
   $('walk').onclick=walk;
   $('walkLow').onclick=()=>camera('cue');
   $('walkEyes').onclick=()=>{if(view.walk){view.walk.cycle();ready();schedule();}};
+  for(const [id,action] of Object.entries({meet:'open',greet:'greet',tip:'tip',swapPerson:'swap',lastShot:'last',leaveChat:'back'})){
+    $(id).onclick=()=>{
+      if(!view.walk||busy()||pointers.size||view.rise)return;
+      stepKey=stepPointer=null;
+      view.interact(action);ready();schedule();
+    };
+  }
   $('walkBack').onclick=()=>{view.playerLed=false;camera('free');};
   let stepKey=null,stepPointer=null;
   function releaseStep(){
@@ -695,10 +712,11 @@ function listen(){
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
-    if(arranging||hand||view.entry||tips.job||shot||cinema.movie&&!view.fixed)return;
+    if(view.visit||arranging||hand||view.entry||tips.job||shot||cinema.movie&&!view.fixed)return;
     view.magnify(Math.exp(-e.deltaY*.0013),e.clientX,e.clientY);schedule();
   },{passive:false});
   canvas.onpointerdown=e=>{
+    if(view.visit){view.lookHere(e.clientX,e.clientY);schedule();return;}
     if(hand||tips.job||view.entry||(cinema.movie&&!view.fixed)||e.button!==0&&e.button!==2)return;
     if(busy()&&view.mode==='cue'&&!view.fixed)return;
     const x=e.clientX,y=e.clientY;
@@ -726,6 +744,7 @@ function listen(){
     if(kind==='rotate')canvas.style.cursor='grabbing';
   };
   canvas.onpointermove=e=>{
+    if(view.visit){if(e.buttons){view.lookHere(e.clientX,e.clientY);schedule();}return;}
     if(hand||cinema.movie&&!view.fixed)return;
     const x=e.clientX,y=e.clientY;
     if(!pointers.has(e.pointerId)||!gesture){
@@ -831,7 +850,12 @@ function listen(){
     if(hand){if(e.key==='Escape')cancelStroke();return;}
     if(tips.job||view.entry&&e.key!=='Escape')return;
     if(view.walk){
-      if(e.code==='KeyW'||e.key==='Escape')$('walkBack').click();
+      if(view.visit){
+        if(e.key==='Escape'||e.code==='KeyE'&&!e.repeat)$('leaveChat').click();
+        return;
+      }
+      if(e.code==='KeyE'&&!e.repeat&&!$('meet').hidden)$('meet').click();
+      else if(e.code==='KeyW'||e.key==='Escape')$('walkBack').click();
       else if(e.code==='KeyV')camera('cue');
       else if(e.code==='KeyQ'&&!e.repeat)chalk();
       else if(e.code==='KeyC'&&!e.repeat)$('walkEyes').click();

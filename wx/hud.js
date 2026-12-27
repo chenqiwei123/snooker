@@ -110,6 +110,29 @@ export class Hud {
       this.text(v.walk.moving?'选手走向出杆位…':'已就位 · 准备俯身',x,base+26,16,gold);
       return;
     }
+    if(v.visit&&!s.panel){
+      const width=Math.min(w-16,510),left=x-width/2,foot=h-bottom-8;
+      const buttons=[['打招呼',()=>v.interact('greet')],['聊球形',()=>v.interact('tip')]];
+      if(g.report)buttons.push(['评上一杆',()=>v.interact('last')]);
+      if(v.real)buttons.push([v.visit.bar?'看球手':'去吧台',()=>v.interact('swap')]);
+      buttons.push(['回球桌',()=>v.interact('back'),'gold']);
+      this.box(left,foot-113,width,113,'#08191bf0',20);
+      const caption=(v.visit.bar?'吧台':'球手')+'  ·  '+v.visit.text;
+      c.font='15px sans-serif';
+      const two=c.measureText(caption).width>width-24;
+      let n=two?Math.ceil(caption.length/2):caption.length;
+      if(two){
+        for(let shift=0;shift<6;shift++){
+          const mark=[n+shift,n-shift].find(i=>/[。！？，、]/.test(caption[i-1]));
+          if(mark){n=mark;break;}
+        }
+        while(/[。！？，、]/.test(caption[n]))n++;
+      }
+      this.text(caption.slice(0,n),x,foot-(two?91:80),15,gold,'center',false,width-18);
+      if(two)this.text(caption.slice(n),x,foot-69,14,white,'center',false,width-18);
+      this.row(foot-49,buttons,41,left+7,width-14);
+      return;
+    }
     if(v.walk&&!s.panel){
       if(g.moving||s.returns?.length){
         this.text('观察走位',x,base+110,14,white);return;
@@ -127,6 +150,7 @@ export class Hud {
         [v.walk.nextView,()=>v.walk.cycle()],['粉'+level+'%',()=>s.chalk(),level<45?'warn':''],
         ['全桌',()=>{v.playerLed=false;v.preset('top');}],['趴台',()=>v.lower(),'gold']],44,left+8,width-16);
       this.hits[0].step=1;this.hits[1].step=-1;
+      if(v.interact&&!v.rise&&s.ready)this.button(w-82,top+39,70,35,'互动',()=>v.interact('open'));
       if(zone(g)&&!cpu(g))this.button(14,top+38,82,35,'摆母球',()=>{v.preset('top');s.placing=true;s.placeError=false;},'on');
       return;
     }

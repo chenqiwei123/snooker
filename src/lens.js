@@ -62,10 +62,20 @@ export class TableLens{
     if(this.disabled||(!view.closeUp&&!view.detail&&(view.mode!=='cue'||view.gaze.wide)))return renderer.render(scene,camera);
     const room=real?view.loft.root:view.classic;
     const floor=t.floor;
+    const bar=view.visit?.bar&&view.loft?.bar,prior=bar?.parent;
     const visible=t.root.visible,background=scene.background;
     const old=renderer.getRenderTarget();
     try{
       if(!this.page)this.create(scene);
+      if(bar){
+        // Keep the animated face sharp and exclude it from the cached
+        // background. Copy the parent transform without rounding the rig.
+        prior.updateWorldMatrix(true,false);
+        const stage=this.stage??=new T.Group();
+        stage.matrixAutoUpdate=false;stage.matrix.copy(prior.matrixWorld);
+        stage.matrixWorldNeedsUpdate=true;stage.add(bar);stage.visible=false;
+        scene.add(stage);
+      }
       const v=this.viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       const ratio=Math.min(1,800/Math.max(view.width,view.height));
       const w=Math.ceil(view.width*ratio),h=Math.ceil(view.height*ratio);
@@ -86,6 +96,7 @@ export class TableLens{
         renderer.setRenderTarget(old);
         this.previous.copy(v);this.lastRoom=room;this.lastTable=t;
       }
+      if(bar)this.stage.visible=true;
       room.visible=false;this.page.visible=true;floor.visible=false;
       t.root.visible=visible;scene.background=null;
       renderer.render(scene,camera);
@@ -93,6 +104,7 @@ export class TableLens{
       this.disabled=true;
       console.warn('景深已关闭',e.message);
     }finally{
+      if(bar&&this.stage){prior.add(bar);scene.remove(this.stage);}
       if(floor.parent!==t.root)t.root.add(floor);
       if(this.page)this.page.visible=false;
       t.root.visible=visible;room.visible=true;floor.visible=true;scene.background=background;

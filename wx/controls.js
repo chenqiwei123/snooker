@@ -69,6 +69,7 @@ export function bindTouches(s,hud,wake){
       if(ts.length===1)s.editor.start(...at(ts[0]));else s.editor.drag=null;
       wake();return;
     }
+    if(v.visit&&ts.length>1)return;
     if(ts.length>1){
       s.resetInput();
       if(!s.panel&&!s.placing){
@@ -80,6 +81,9 @@ export function bindTouches(s,hud,wake){
     }
     const [x,y]=at(ts[0]);
     const target=hud.hits.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h);
+    if(!target&&v.visit){
+      s.drag={type:'face',last:x,py:y};v.lookHere(x,y);wake();return;
+    }
     if(!target&&s.panel)return;
     const type=target?.type||(s.orbit||v.walk||v.detail?'orbit':v.fixed||v.scanning?'look':s.placing?'put':'aim');
     const d=s.drag={...target,type,x0:x,y0:y,last:x,py:y};
@@ -102,6 +106,7 @@ export function bindTouches(s,hud,wake){
     if(s.editor&&ts?.length){s.editor.move(...at(ts[0]));wake();return;}
     if(!d||!ts?.length)return;
     const [x,y]=at(ts[0]);
+    if(d.type==='face'){v.lookHere(x,y);wake();return;}
     if(d.type==='zoom'&&ts.length>1){
       const [a,b]=at(ts[1]),next=distance(ts);
       const cx=(x+a)/2,cy=(y+b)/2,dx=cx-d.cx,dy=cy-d.cy;
