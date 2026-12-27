@@ -59,7 +59,7 @@ test('eight ball strict and relaxed rails and break respot',()=>{
   const g=table('eight');
   result(g,1,[5]);assert.equal(g.balls[5].down,false);
   assert.ok(result(g,1).foul);assert.equal(g.match.hand,'any');
-  const a=table('eight');assert.ok(result(a,1,[],[1,1,2,3]).foul);assert.equal(a.match.hand,'line');
+  const a=table('eight');assert.ok(result(a,1,[],[1,1,2,3]).foul);assert.equal(a.match.hand,'any');assert.equal(a.match.breakChoice,'weak');
   const b=table('eight',{strict:false});assert.equal(result(b,1).foul,'');
 });
 test('called black requires the correct pocket and no scratch',()=>{

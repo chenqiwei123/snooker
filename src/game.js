@@ -140,18 +140,19 @@ export class Practice {
       }
     }
   }
-  strike(power,side,top){
+  strike(power,side,top,contact=null){
     if(this.moving||this.cue.down) return;
     this.save(); this.shots++;
     const v=.28+(this.bed.mode==='snooker'?6.7:8.4)*Math.pow(power/100,1.35);
-    const vx=v*Math.cos(this.angle),vz=v*Math.sin(this.angle);
+    const angle=this.angle+(contact?.deflection||0);
+    const vx=v*Math.cos(angle),vz=v*Math.sin(angle);
     Object.assign(this.cue,{vx,vz,rx:vx*top*1.28,rz:vz*top*1.28,spin:side*v*.97});
     this.moving=true;
-    this.report={power,side,top,v,angle:this.angle,time:0,first:0,cut:null,impact:0,
+    this.report={power,side,top,v,angle,time:0,first:0,cut:null,impact:0,
       mode:this.bed.mode,start:this.balls.map(b=>b.down?null:[b.x,b.z,b.spin]),
       pots:[],rails:[],distance:0,contacts:0,peak:0,path:[],target:[]};
     track(this.report.path,this.cue);
-    this.sound?.('cue',v,this.cue.x,Math.hypot(side,top)*v,this.cue.z,0);
+    this.sound?.(contact?.miscue?'miscue':'cue',v,this.cue.x,Math.hypot(side,top)*v,this.cue.z,0);
   }
   sink(b,pocket){
     b.down=true; b.fall=.22; b.px=pocket.x; b.pz=pocket.z;
@@ -260,6 +261,7 @@ export class Practice {
       if(!this.cue.down)track(record.path,this.cue,!busy);
       if(record.first&&!balls[record.first].down)track(record.target,balls[record.first],!busy);
     }
+    if(!record.first&&this.match?.hand==='line'&&this.cue.x>=this.bed.baulk-this.bed.L)record.crossedLine=true;
     if(!busy && this.cue.down)this.respot();
   }
 }

@@ -1,3 +1,4 @@
+import {name} from '../wx/brand.js';
 import * as T from 'three';
 import { canvasMap } from './materials.js';
 import { mesh } from './table.js';
@@ -63,7 +64,7 @@ function interior(c,w,h,scale){
     c.fillStyle='#ae844b';c.strokeStyle='#ae844b';c.lineWidth=4;
     c.beginPath();c.moveTo(0,-74);c.lineTo(-48,8);c.lineTo(48,8);c.closePath();c.stroke();
     for(let [a,b] of [[0,-42],[-16,-13],[16,-13]]){c.beginPath();c.arc(a,b,13,0,Math.PI*2);c.fill();}
-    c.textAlign='center';c.font='italic bold 41px Arial';c.fillText('CUECRAFT',0,70);c.restore();
+    c.textAlign='center';c.font='bold 38px sans-serif';c.fillText(name,0,70);c.restore();
   }
   for(let x=0;x<w;x+=768){
     light(x+340,1132,387,200,'#030303da');

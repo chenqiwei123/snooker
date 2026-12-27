@@ -1,7 +1,6 @@
 *{box-sizing:border-box}
 #opening{position:fixed;inset:0;z-index:10;display:grid;justify-items:center;align-content:center;gap:16px;background:radial-gradient(ellipse at 50% 60%,#10483c,#071614 75%);color:#dfebe8;font-size:14px;letter-spacing:2px}
-#opening strong{font:italic 950 clamp(32px,7vw,54px) "Arial Black",Arial,sans-serif;color:#fff;letter-spacing:-1.5px}
-#opening span{color:var(--gold)}
+#opening strong{font:900 clamp(32px,7vw,54px) "Microsoft YaHei",sans-serif;color:var(--gold);letter-spacing:.06em}
 #opening:after{content:"";width:128px;height:2px;background:linear-gradient(90deg,transparent,#efc887,transparent) no-repeat #ffffff21;background-size:50%;animation:breakoff 1.3s ease-in-out infinite alternate}
 @keyframes breakoff{from{background-position:0}to{background-position:100%}}
 @media(prefers-reduced-motion:reduce){#opening:after{animation:none;background-position:center}}
@@ -24,8 +23,7 @@ header{top:clamp(17px,3.3vh,45px)}
 .identity,.tools,nav,.actions,.powerBox,.meter,.tips,.tips span{display:flex;align-items:center}
 .identity{gap:11px;text-shadow:0 2px 10px #0006}
 .brand{color:var(--gold);width:40px;height:39px}
-.identity strong{font:italic 1000 clamp(20px,1.66vw,32px)/1 Arial,sans-serif;letter-spacing:-.65px;transform:scaleX(1.04);-webkit-text-stroke:.5px}
-.identity strong span{color:var(--gold)}
+.identity strong{font:800 clamp(20px,1.66vw,32px)/1.2 "Microsoft YaHei",sans-serif;white-space:nowrap;color:var(--gold)}
 .practice{font-size:14px;font-weight:500;color:#e7e4ddd1;letter-spacing:2px;padding:1px 0 1px 19px;border-left:1px solid #ffffff45;margin-left:10px}
 nav,.powerBox,aside,dialog{background:var(--glass);border:var(--line);box-shadow:0 10px 30px #0004,inset 0 1px 0 #ffffff09;backdrop-filter:blur(17px)}
 nav{padding:5px;border-radius:36px;gap:3px}
@@ -104,7 +102,7 @@ dd{margin:0}
   .tools,.identity,.english,.powerBox,nav,.actions{zoom:.8}
 }
 @media(max-width:760px) and (orientation:landscape), (max-height:500px) and (orientation:landscape) {
-  :root{--edge:16px}.tips,.identity strong{display:none}
+  :root{--edge:16px}.tips,.identity .brand{display:none}
   footer{bottom:10px}header{top:8px}
   .tools,.identity,.english,.powerBox,nav,.actions{zoom:.68}
   .actions{gap:6px}.actions svg{width:25px;height:25px}

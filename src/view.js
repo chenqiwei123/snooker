@@ -1,32 +1,56 @@
 import * as T from 'three';
 import { materials,canvasMap } from './materials.js';
 import { mesh,plain,makeTable } from './table.js';
-import { guide,clamp } from './game.js';
+import { clamp } from './game.js';
+import {helpers} from './channel3d.js';
 import {travel} from './stroke.js';
 import {cues,cueId} from './cues.js';
 import { bridge,shaft,lines } from './stance.js';
+import {loft} from './loft.js';
+import {player,chalkScene} from './player.js';
+import {TableLens} from './lens.js';
+import {RoomProbe,packOptics,contactShadow} from './optics.js';
 import { room } from './room.js';
 
 import {TableCamera} from './camera.js';
 const half=Math.PI/2;
 const v3=(...args)=>new T.Vector3(...args);
 
+// Brass cross rest with rubber feet and an ash handle. Local X goes
+// down the shaft towards the player. The saddle sits under the shaft.
+function crossRest(root,m){
+  const rest=new T.Group();root.add(rest);
+  const rubber=plain('#211d1a');
+  const rod=(a,b,r,mat)=>{
+    const d=b.clone().sub(a);
+    const o=mesh(rest,new T.CylinderGeometry(r,r,d.length(),14),mat);
+    o.position.lerpVectors(a,b,.5);o.quaternion.setFromUnitVectors(v3(0,1,0),d.normalize());
+    return o;
+  };
+  for(const s of [-1,1]){
+    rod(v3(0,.004,-s*.032),v3(0,.055,s*.023),.0038,m.brass);
+    rod(v3(0,.003,-s*.033),v3(0,.009,-s*.027),.0044,rubber);
+    mesh(rest,new T.SphereGeometry(.0042,12,8),m.brass,0,.055,s*.023);
+  }
+  rod(v3(0,.033,0),v3(.046,.033,-.004),.008,m.brass);
+  const handle=mesh(rest,new T.CylinderGeometry(.013,.007,1,22),m.shaft('#bc884d',0));
+  return {rest,place(p,side){
+    const h=p.y+p.rise*(p.distance-p.contact);
+    rest.position.set(p.handX,0,p.handZ);rest.rotation.y=Math.PI-p.a;
+    rest.scale.set(1,clamp((h-.01)/.036,.6,2.6),side);
+    const d=v3(Math.max(1.26,p.edge+.27),.084,-.097);
+    handle.position.copy(d).multiplyScalar(.5).add(v3(.046,.033,-.004));
+    handle.scale.y=d.length();handle.quaternion.setFromUnitVectors(v3(0,1,0),d.normalize());
+  }};
+}
 function putBalls(root,game,m){
   const r=game.bed.r;
-  const sphere=new T.SphereGeometry(r,64,40);
-  const patch=new T.PlaneGeometry(4.7*r,4.7*r);
+  const sphere=new T.SphereGeometry(r,80,52);
+  const patch=new T.PlaneGeometry(8.6*r,8.6*r);
   patch.rotateX(-half);
-  const map=canvasMap(128,128,(ctx,w,h)=>{
-    const g=ctx.createRadialGradient(64,64,0,64,64,64);
-    for(const [stop,alpha] of [[0,.96],[.23,.86],[.36,.48],[.47,.27],[.62,.12],[.84,.03],[1,0]]){
-      g.addColorStop(stop,'rgba(4,13,10,'+alpha+')');
-    }
-    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-  });
-  map.colorSpace=T.SRGBColorSpace;
-  const ao=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+  const ao=contactShadow(r);
   return game.balls.map((b,i)=>{
-    const ball=mesh(root,sphere,m.ball(b));
+    const ball=mesh(root,sphere,m.ball(b,i));
     // Number badges face slightly different directions in a fresh rack.
     ball.rotation.order='YXZ';
     ball.rotation.set(-.89+.35*Math.cos(i*1.9),Math.sin(i*4.8)*.72,Math.sin(i*2)*.67);
@@ -34,7 +58,7 @@ function putBalls(root,game,m){
     return {ball,shadow,orientation:ball.quaternion.clone()};
   });
 }
-function cueStick(root,m,id){
+export function cueStick(root,m,id){
   const cue=new T.Group();root.add(cue);
   const {tip,butt,shaft,ring,ferrule}=cues[id];
   const black=plain('#15161a'),band=plain(ring);
@@ -51,6 +75,7 @@ function cueStick(root,m,id){
   }
   // The rounded chalk crown is tangent to the ball at the local origin.
   const crown=mesh(cue,new T.SphereGeometry(1,32,16),chalk,.0019,0,0);
+  cue.userData.chalk=chalk;
   crown.scale.set(.0019,tip,tip);
   section(leather,.0019,.006,tip);
   section(black,.006,.0067,tip);
@@ -85,59 +110,26 @@ function cueStick(root,m,id){
   }
   return cue;
 }
-function helpers(root,game){
-  const {r}=game.bed;
-  const group=new T.Group();root.add(group);
-  const map=canvasMap(128,16,(ctx)=>{
-    ctx.fillStyle='white';ctx.fillRect(0,0,85,16);
-  });
-  map.wrapS=T.RepeatWrapping;
-  function strip(col,alpha,texture){
-    const plane=new T.PlaneGeometry(1,1);plane.rotateX(-half);plane.translate(.5,0,0);
-    const o=mesh(group,plane,new T.MeshBasicMaterial({color:col,transparent:true,opacity:alpha,map:texture||null,depthWrite:false,side:T.DoubleSide}));
-    return (x,z,dx,dz,dist,w)=>{
-      o.visible=dist>.001;
-      o.position.set(x,r,z);o.rotation.y=-Math.atan2(dz,dx);o.scale.set(dist,1,w);
-      if(texture)texture.repeat.x=dist/(r*1.72);
-    };
-  }
-  const path=strip(0xffffff,.84,map),target=strip(0xffedba,.85),deflect=strip(0xffffff,.67);
-  const ring=mesh(group,new T.RingGeometry(.87*r,r,64),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.91,side:T.DoubleSide}));
-  ring.rotation.x=-half;
-  const ghost=mesh(group,new T.CircleGeometry(r,64),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.14,side:T.DoubleSide,depthWrite:false}));
-  ghost.rotation.x=-half;
-  const dot=mesh(group,new T.SphereGeometry(.0038,12,8),plain('#fff'));
-  return function update(visible,camera,scale) {
-    group.visible=visible;
-    if(!visible)return;
-    const {x,z,dist,hit,dx,dz}=guide(game.bed,game.balls,game.angle);
-    const w=clamp(scale*1.52,.0015,.0068);
-    const c=game.cue;
-    path(c.x+dx*r*1.4,c.z+dz*r*1.4,dx,dz,dist-r*2.4,w);
-    ring.position.set(x,r,z);ghost.position.copy(ring.position);dot.position.copy(ring.position);
-    ring.quaternion.copy(camera.quaternion);ghost.quaternion.copy(ring.quaternion);
-    let ox=0,oz=0;
-    if(hit){
-      ox=(hit.x-x)/(2*r);oz=(hit.z-z)/(2*r);
-      const onward=guide(game.bed,[hit,...game.balls.slice(1).filter(b=>b!==hit)],Math.atan2(oz,ox));
-      target(hit.x+ox*r,hit.z+oz*r,ox,oz,Math.min(.156,onward.dist-r),w);
-    }else target(0,0,1,0,0,w);
-    const dotp=ox*dx+oz*dz,tx=dx-dotp*ox,tz=dz-dotp*oz;
-    const len=Math.hypot(tx,tz);
-    const free=hit?guide(game.bed,[{x,z},...game.balls.slice(1).filter(b=>b!==hit)],Math.atan2(tz,tx)).dist:0;
-    deflect(x+tx*r/(len||1),z+tz*r/(len||1),tx,tz,Math.min(free-r,.19*len),w*.8);
-  };
-}
-
 function trainingMarks(root){
   const mat=new T.MeshBasicMaterial({color:0xffd077,transparent:true,opacity:.92,depthWrite:false,side:T.DoubleSide});
   const zone=mesh(root,new T.RingGeometry(.92,1,64),mat);
   const fill=mesh(root,new T.CircleGeometry(.99,64),mat.clone());
   fill.material.opacity=.13;
   const pocket=mesh(root,new T.RingGeometry(.92,1,64),mat);
-  for(const o of [pocket,zone,fill])o.rotation.x=-half;
+  const marks=[0xffce64,0x67ffe3,0xffffff].map(color=>{
+    const m=mat.clone();m.color.setHex(color);
+    return mesh(root,new T.RingGeometry(.85,1,48),m);
+  });
+  for(const o of [pocket,zone,fill,...marks])o.rotation.x=-half;
   return g=>{
-    const goal=g.drill?.zone,p=g.drill?.p??g.match?.call;
+    const d=g.drill?.solo&&!g.drill.coaching?null:g.drill;
+    const goal=d?.zone,p=d?.p??g.match?.call;
+    const s=d?.solo&&!g.moving&&d.solution;
+    marks.forEach((o,i)=>{
+      const b=s&&[g.balls[s.i],g.balls[s.next],s.ghost][i];
+      o.visible=!!b;
+      if(b){o.position.set(b.x,.0014,b.z);o.scale.setScalar(g.bed.r*(i===2?1:1.46));}
+    });
     zone.visible=fill.visible=!!goal;
     if(goal)for(const o of [fill,zone]){
       o.position.set(goal.x,.001,goal.z);o.scale.setScalar(goal.r);
@@ -178,12 +170,26 @@ export class View extends TableCamera {
     super();
     this.renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:true});
     this.scene=new T.Scene();
+    this.lens=new TableLens();
+    this.probe=new RoomProbe(Math.max(innerWidth,innerHeight)>=1100?512:256);
+    canvas.addEventListener?.('webglcontextrestored',()=>{this.probe.invalidate();this.lens.lastRoom=null;});
     this.scene.background=new T.Color('#141311');
-    room(this.scene);
+    this.classic=new T.Group();this.scene.add(this.classic);
+    this.real=false;
     this.scene.add(new T.HemisphereLight('#fff2dd','#685647',1.7));
     const sun=new T.DirectionalLight('#ffeacb',1.38);sun.position.set(-2,4,2);this.scene.add(sun);
     this.tables=new Map();
     this.resize();this.preset('free');
+  }
+  setRoom(real,compose=true){
+    if(real&&!this.loft)this.loft=loft(this.scene);
+    this.real=!!real;
+    if(this.loft)this.loft.root.visible=this.real;
+    this.classic.visible=!this.real;
+    if(compose&&!this.fixed&&this.mode!=='cue'){
+      this.preset('free');
+      this.pitch=.23;this.azimuth=-.34;
+    }
   }
   load(game){
     this.game=game;
@@ -197,10 +203,14 @@ export class View extends TableCamera {
         const g=ctx.createLinearGradient(0,0,0,h);
         g.addColorStop(0,'#0000');g.addColorStop(.5,'#0009');g.addColorStop(1,'#0000');
         ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+        // Soften the tip's shadow in the penumbra of the broad fixture.
+        const fade=ctx.createLinearGradient(0,0,w,0);
+        fade.addColorStop(0,'#0000');fade.addColorStop(.055,'#000');fade.addColorStop(.77,'#000b');fade.addColorStop(1,'#0000');
+        ctx.globalCompositeOperation='destination-in';ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);
       });
-      const shadow=mesh(root,new T.PlaneGeometry(1,.052).rotateX(-half).translate(.5,0,0),
+      const shadow=mesh(root,new T.PlaneGeometry(1,.076).rotateX(-half).translate(.5,0,0),
         new T.MeshBasicMaterial({map:shadowMap,transparent:true,opacity:.53,depthWrite:false}));
-      this.tables.set(game,{root,balls:putBalls(root,game,m),getCue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root),hand:bridge(root),trails:lines(root)});
+      this.tables.set(game,{root,m,floor:root.getObjectByName('roomFloor'),balls:putBalls(root,game,m),getCue,shadow,line:helpers(root,game),marks:trainingMarks(root),glove:whiteGlove(root),hand:bridge(root),trails:lines(root)});
     }
     for(const [g,t] of this.tables)t.root.visible=g===game;
     this.active=this.tables.get(game);
@@ -210,58 +220,116 @@ export class View extends TableCamera {
     this.renderer.setPixelRatio(Math.min(2,Math.max(devicePixelRatio,1.35),Math.sqrt(4800000/(innerWidth*innerHeight))));
     this.renderer.setSize(innerWidth,innerHeight,false);
   }
-  draw({power,spin,assist,stroke=0,placing=false,returning=null,waiting=false,movie=null}){
+  draw({power,spin,assist,chalking=null,coating=.74,stroke=0,placing=false,returning=null,waiting=false,movie=null}){
     const {active:t,camera}=this;
     const game=movie?.game||this.game;
     const cue=t.getCue(cueId(this.cueIndex));
     if(t.cue&&cue!==t.cue)t.cue.visible=false;
     t.cue=cue;
     const pose=this.fixed||shaft(game,spin);
+    if(this.station&&pose.edge>1.12&&pose.clear)pose.long=true;
     this.frame(pose);
-    t.trails(movie,this.units);
+    const walking=this.walk||this.entry;
+    const staging=!!(walking||chalking);
+    if(t.actor)t.actor.root.visible=false;
+    if(t.chalk)t.chalk.root.visible=false;
+    this.closeUp=!!chalking;
+    cue.userData.chalk.color.set('#684531').lerp(new T.Color('#559fbd'),chalking?Math.max(coating,Math.min(1,chalking.progress*1.6)):coating);
+    if(chalking){
+      t.chalk??=chalkScene(t.root);t.chalk.root.visible=true;t.chalk.update(chalking,this,cue);
+    }
+    t.m.loftMode.value=Number(this.real);
+    t.floor.scale.setScalar(this.real?13.36/60:1);
+    if(this.real)this.loft.update(camera,game.bed,game.cue);
+    else if(!this.classic.children.length)room(this.classic);
+    this.probe.bind(this,t);
+    const suggested=!placing&&!staging&&!this.detail&&!this.immersive&&game.drill?.solo&&game.drill.coaching&&!game.moving&&game.drill.solution;
+    t.trails(movie||(suggested?{game:{report:suggested}}:null),this.units);
     const {r,L,W}=game.bed;
     game.balls.forEach((b,i)=>{
       const {ball,shadow}=t.balls[i];
       ball.visible=!b.down||b.fall>0;
       shadow.visible=!b.down;
       ball.position.set(b.x,b.down?r-.215*(1-b.fall/.22)**2:r,b.z);
-      shadow.position.set(b.x+.10*r,.0004,b.z+.1*r);
-      shadow.scale.set(1+Math.abs(b.x/L)*.12,1,1.03);
+      shadow.position.set(b.x,.0004,b.z);
+      shadow.scale.setScalar(1);
     });
-    t.marks(game);
+    t.marks(placing||staging||this.detail?{bed:game.bed}:this.immersive?{bed:game.bed,match:game.match}:game);
     t.glove.visible=!!returning;
     if(returning){
       const {i,from,progress}=returning;
       const {ball,shadow}=t.balls[i],target=game.balls[i];
       const f=Math.min(1,progress*1.24),q=f*f*(3-2*f);
       ball.position.set(from.x+(target.x-from.x)*q,r+.17*Math.sin(f*Math.PI),from.z+(target.z-from.z)*q);
-      shadow.position.set(ball.position.x+.003,.001,ball.position.z+.005);
+      shadow.position.set(ball.position.x,.0004,ball.position.z);
+      shadow.scale.setScalar(1+1.5*(1-q));
       t.glove.position.copy(ball.position);
       t.glove.position.y+=r*.8+Math.max(0,progress-.8)*.94;
       t.glove.material.opacity=clamp((1-progress)*7,0,1);
     }
     const {x,z,dx,dz,a,side,y,rise,edge,contact,distance,handX,handZ,clear}=pose;
-    const active=!movie&&!game.moving&&!placing&&!waiting&&!returning&&!this.fixed;
+    const active=!this.detail&&!movie&&!game.moving&&!placing&&!waiting&&!returning&&!this.fixed;
     const age=game.report?.time??0;
+    // The bridge stays planted through impact. Ease the cue back below
+    // the field of view instead of raising the butt through the eye.
     const follow=this.fixed&&!this.gaze.wide&&age<.84&&(game.moving||movie);
-    const visible=!!(active||follow);
-    t.hand.visible=!!(visible&&clear&&this.mode==='cue');
+    // While the body paces the rails the cue is racked, not floating over the bed.
+    const visible=!!(active||follow)&&!this.walk?.defer;
+    const supported=visible&&clear&&this.mode==='cue'&&!chalking&&(!walking||walking.blend>.64);
+    t.hand.visible=!!(supported&&!pose.long);
+    if(t.support)t.support.rest.visible=false;
+    if(t.extension)t.extension.visible=false;
+    if(supported&&pose.long){
+      t.support??=crossRest(t.root,t.m);
+      t.support.place(pose,this.hand);t.support.rest.visible=true;
+      t.extension??=mesh(t.root,new T.CylinderGeometry(.016,.015,1,24),plain('#332b27'));
+      t.extension.visible=true;
+    }
     t.cue.visible=t.shadow.visible=visible;
-    if(visible){
-      const {pull,lift}=travel(pose,power,stroke,follow?game.report:null);
+    if(visible&&!chalking){
+      let {pull,lift}=travel(pose,power,stroke,follow?game.report:null);
+      if(follow&&this.mode==='cue'){
+        const k=clamp((age-.35)/.49,0,1);
+        lift=0;pull+=k*k*.32;
+      }
       t.cue.position.set(x-dx*pull-dz*side,y+rise*(pull-contact)+lift,z-dz*pull+dx*side);
       t.cue.quaternion.setFromUnitVectors(v3(1,0,0),v3(-dx,rise,-dz).normalize());
-      t.shadow.position.set(t.cue.position.x+.004,.0008,t.cue.position.z+.011);
+      if(t.extension?.visible){
+        const d=v3(1,0,0).applyQuaternion(t.cue.quaternion);
+        const length=pose.edge-.96;
+        t.extension.scale.y=length;
+        t.extension.position.copy(t.cue.position).addScaledVector(d,1.46+.5*length);
+        t.extension.quaternion.setFromUnitVectors(v3(0,1,0),d);
+      }
+      t.shadow.position.set(t.cue.position.x+dx*.018,.0008,t.cue.position.z+dz*.018);
       t.shadow.rotation.y=Math.PI-a;
       t.shadow.scale.x=Math.max(.001,Math.min(1.45,edge-pull));
       if(t.hand.visible){
-        t.hand.position.set(handX,0,handZ);
+        const retract=follow?clamp((age-.43)/.41,0,1)**2:0;
+        t.hand.position.set(handX-dx*.54*retract,0,handZ-dz*.54*retract);
+        t.hand.scale.z=this.hand;
         t.hand.rotation.y=-a;
         t.hand.scale.y=clamp((y+rise*(distance-contact))/.045,.75,1.36);
       }
     }
-    t.line(active&&assist,camera,this.units);
-    this.renderer.render(this.scene,camera);
+    if(!chalking&&walking&&!walking.first&&(walking.blend??0)<.64){
+      cue.visible=true;
+      t.actor??=player(t.root);t.actor.root.visible=true;
+      t.actor.update(walking,cue);
+      t.shadow.visible=t.hand.visible=false;
+    }
+    if(!chalking&&walking?.first&&(walking.blend??0)<.36)cue.visible=t.shadow.visible=t.hand.visible=false;
+    if(chalking){t.shadow.visible=t.hand.visible=false;cue.visible=true;}
+    const head=t.m.optics.head.value;
+    head.w=0;
+    if(t.actor?.root.visible){
+      const at=t.actor.skull.localToWorld(v3(0,.166,0));head.set(at.x,at.y,at.z,.088);
+    }else if(!chalking&&this.mode==='cue'&&!this.gaze.wide&&(!this.entry||this.entry.blend>.65)){
+      const at=camera.position;head.set(at.x-.085*dx,at.y+.018,at.z-.085*dz,.088);
+    }
+    packOptics(t.m.optics,t.balls,game.balls,cue,t.hand,this.cueIndex,r);
+    t.line(!staging&&active&&assist&&!this.immersive,this,power,spin);
+    this.lens.render(this,t);
   }
   roll(dt,game=this.game){
     for(let i=0;i<game.balls.length;i++){

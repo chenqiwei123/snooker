@@ -1,7 +1,7 @@
 import { Matrix4,Vector4 } from 'three';
 import { TableCamera } from '../src/camera.js';
 import { shaft } from '../src/stance.js';
-import { guide } from '../src/game.js';
+import {forecast,corridor} from '../src/channel.js';
 import { travel } from '../src/stroke.js';
 import { cues,cueId } from '../src/cues.js';
 
@@ -14,7 +14,7 @@ export class CanvasTable extends TableCamera {
   }
   configure(b){
     const {canvas}=this;
-    this.width=b.w;this.height=b.h;this.insets={top:b.top+101,bottom:b.bottom+156};
+    this.width=b.w;this.height=b.h;this.insets={top:8,bottom:8};
     canvas.width=Math.round(b.w*b.dpr);canvas.height=Math.round(b.h*b.dpr);
     this.ctx.setTransform(b.dpr,0,0,b.dpr,0,0);
   }
@@ -61,19 +61,33 @@ export class CanvasTable extends TableCamera {
     if(g.bed.mode==='snooker')path(Array.from({length:41},(_,i)=>[baulk-L-.292*Math.sin(i*Math.PI/40),.292*Math.cos(i*Math.PI/40)]),'rgba(255,255,255,.46)',1);
     pockets.forEach((p,i)=>{
       ring(p.x,p.z,hole*1.25,'#9f7443');ring(p.x,p.z,hole*1.08,'#050c0c');
-      if((g.drill?.p??g.match?.call)===i)ring(p.x,p.z,hole*1.3,'#ffcb5d',3);
+      if(g.drill?.coaching!==false&&(g.drill?.p??g.match?.call)===i)ring(p.x,p.z,hole*1.3,'#ffcb5d',3);
     });
-    const zone=g.drill?.zone;
+    const zone=g.drill?.coaching!==false&&g.drill?.zone;
     if(zone)ring(zone.x,zone.z,zone.r,'#ffd477',2);
     const ready=!waiting&&!movie&&!g.moving&&!placing&&!returning&&!this.fixed;
     if(ready&&assist){
-      const p=guide(g.bed,g.balls,g.angle);
-      c.setLineDash?.([4,5]);path([[g.cue.x,g.cue.z,r],[p.x,p.z,r]],'rgba(255,255,255,.82)',1.5);c.setLineDash?.([]);
-      ring(p.x,p.z,r,'#fff9da',1.3,r);
-      if(p.hit)path([[p.hit.x,p.hit.z,r],[p.hit.x+3*(p.hit.x-p.x),p.hit.z+3*(p.hit.z-p.z),r]],'#ffda86',2);
+      const predicted=forecast(this,g,power,spin);
+      for(const [points,rgb] of [[predicted.white,'245,255,254'],[predicted.gold,'255,203,92']]){
+        for(const strip of corridor(points,r)){
+          const edge=i=>strip.map(pair=>[...pair[i],.0026]);
+          const a=edge(0),b=edge(1);
+          path(a.concat(b.slice().reverse()),'rgba('+rgb+',.17)');
+          for(const side of [a,b])path(side,'rgba('+rgb+',.72)',1);
+        }
+      }
+      if(predicted.contact)ring(predicted.contact.x,predicted.contact.z,r,'#fff9da',1.3,r);
     }
-    if(movie){
-      [g.report.path,g.report.target,movie.extra].forEach((ps,i)=>{
+    const suggested=g.drill?.solo&&g.drill.coaching&&!g.moving&&g.drill.solution;
+    if(suggested){
+      const s=suggested;
+      const b=g.balls[s.i];ring(b.x,b.z,r*1.46,'#ffce64',1.8);
+      if(s.next){const n=g.balls[s.next];ring(n.x,n.z,r*1.46,'#67ffe3',1.8);}
+      ring(s.ghost.x,s.ghost.z,r,'#fff',1.4);
+    }
+    if(movie||suggested){
+      const preview=movie?g.report:suggested;
+      [preview.path,preview.target,movie?.extra||[]].forEach((ps,i)=>{
         if(ps.length>1)path(ps.map(([x,z])=>[x/1000,z/1000,.002]),['#fffbe8','#ffcb54','#70ffff'][i],2);
       });
     }

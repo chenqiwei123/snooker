@@ -8,7 +8,9 @@
 .tools #sound.unlock{width:auto;gap:5px;padding:0 10px;border-radius:24px;background:var(--btn);color:#25190b;font-weight:600;font-size:13px}
 #sound.unlock svg{width:17px}
 @media(max-width:405px) and (orientation:portrait){
-  header:has(#sound.unlock) .identity strong{display:none}
+  header:has(#sound.unlock) .brand{display:none}
+  header:has(#sound.unlock) .tools{gap:4px}
+  .tools #sound.unlock{padding:0 6px}
 }
 @media(max-width:360px) and (orientation:portrait){
   #sound.unlock svg{display:none}
@@ -39,6 +41,7 @@
 #toast{top:auto;bottom:clamp(128px,17vh,195px);max-width:95%;z-index:2;white-space:nowrap;font-size:13px;box-shadow:0 8px 22px #0003}
 #toast:before,.coachNote:before{content:"";display:inline-block;vertical-align:middle;margin-right:9px;width:17px;height:12px;background:var(--gold);clip-path:polygon(0 0,50% 39%,100% 0,100% 100%,50% 61%,0 100%)}
 #club{width:min(550px,94vw);padding:0 25px 22px;max-height:min(86dvh,850px);border-radius:23px;background:linear-gradient(145deg,#262624f7,#101211f7);scrollbar-width:thin;scrollbar-color:#686252 transparent;overscroll-behavior:contain}
+.clubTitle{padding-top:16px;font-size:16px;font-weight:700;color:var(--gold)}
 #club button{font-size:14px}
 #club button svg{pointer-events:none}
 #exitClub{position:sticky;top:19px;float:right;z-index:3;color:#e6e2dc}
@@ -57,6 +60,8 @@
 .option{gap:16px;justify-content:space-between;margin:10px 0}
 .option label{font-size:14px;width:71px;color:#e9e4db}
 .option>div,.audition,.pockets{border-radius:12px;background:#04060566;padding:4px;gap:5px;flex:1}
+.audition{flex-wrap:wrap}
+.audition button{min-width:60px}
 .option button,.audition button,.pockets button{padding:8px 3px;border-radius:9px;flex:1;color:#c2bfb9}
 .option button[aria-pressed=true],.pockets button:hover,.audition button:hover{color:#ffda94;background:#edc28323;box-shadow:inset 0 0 0 1px #edc28334}
 details{font-size:13px;margin:15px 0}

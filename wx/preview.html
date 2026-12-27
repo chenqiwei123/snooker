@@ -20,8 +20,9 @@ span{font-size:13px;color:#92b4a9}
 <aside>
 <strong>微信版 · 本地试玩</strong><h1>__NAME__</h1>
 <p>__SLOGAN__</p>
-<p>先在球桌上点一下瞄准，再拖动力度条。想看白球怎么走，试试趴下打完这一杆。</p>
-<p>点「球房」切换斯诺克或中八，点「训练」学一杆翻袋。</p>
+<p>左右拖动绕台，松手即停。站定后点「趴台」，左右微调瞄准。</p>
+<p>点「看球」或先上下滑，拖动转头。点「回正瞄准」，按住滑块下拉，再上推过金线出杆。</p>
+<p>点「练球」导入比赛截图，或试试一字形、五筒。点「教练」看下一杆怎么打。</p>
 <span>本地预览使用浏览器模拟微信接口。</span>
 </aside>
 <canvas id="table"></canvas>
@@ -31,6 +32,7 @@ const table=document.getElementById('table'),listeners={},pointers=new Map();
 const sounds=__AUDIO__,icon='data:image/png;base64,__ICON__';
 let visible=true;
 window.wx={
+  pickLayoutPhoto:()=>window.openLayoutPhoto(),
   createCanvas(){if(visible){visible=false;return table;}return document.createElement('canvas');},
   createImage(){const img=new Image();Object.defineProperty(img,'src',{set(){img.setAttribute('src',icon);}});return img;},
   getWindowInfo(){return {windowWidth:table.clientWidth,windowHeight:table.clientHeight,pixelRatio:2};},
@@ -41,7 +43,9 @@ window.wx={
   createInnerAudioContext(){
     const player=new Audio();
     return {
-      set src(path){player.src='data:audio/mpeg;base64,'+sounds[path];},
+      set src(path){player.src='data:audio/'+(path.endsWith('.wav')?'wav':'mpeg')+';base64,'+sounds[path];},
+      get paused(){return player.paused;},set loop(value){player.loop=value;},
+      get playbackRate(){return player.playbackRate;},set playbackRate(v){player.playbackRate=v;},
       set volume(gain){player.volume=gain;},
       onEnded(f){player.onended=f;},onError(f){player.onerror=f;},
       play(){player.play().catch(()=>player.onerror?.());},stop(){player.pause();},
@@ -63,6 +67,12 @@ for(const [event,key] of Object.entries({pointerdown:'Start',pointerup:'End',poi
     listeners[key]({touches:[...pointers.values()],changedTouches:[p]});
   });
 }
+function cancelTouches(){
+  if(!pointers.size)return;
+  pointers.clear();listeners.Cancel?.({touches:[],changedTouches:[]});
+}
+table.addEventListener('lostpointercapture',e=>{if(pointers.has(e.pointerId))cancelTouches();});
+window.addEventListener('blur',cancelTouches);
 </script>
 <script>/*GAME*/</script>
 </body>

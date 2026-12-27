@@ -1,6 +1,7 @@
 import {Replay,describe} from './replay.js';
 import {lessons} from './drills.js';
 import {shaft} from './stance.js';
+import {name} from '../wx/brand.js';
 const $=id=>document.getElementById(id);
 export class Cinema{
   constructor(view,schedule,effect,onExit){
@@ -25,11 +26,11 @@ export class Cinema{
   open(r){
     const v=this.view;
     this.old={};
-    for(const k of ['mode','azimuth','pitch','zoom','focus','fixed','bend','gaze'])this.old[k]=v[k];
+    for(const k of ['mode','azimuth','pitch','zoom','focus','fixed','bend','gaze','immersive'])this.old[k]=v[k];
     this.rotations=v.active.balls.map(o=>o.ball.quaternion.clone());
     this.movie=new Replay(r);this.rewind();
     this.last=performance.now();this.camera(false);
-    $('filmTitle').textContent=r.lesson!=null?lessons[r.lesson][0]:'球路回放';
+    $('filmTitle').textContent=name+' · '+(r.lesson!=null?lessons[r.lesson][0]:'球路回放');
     $('filmData').textContent=describe(r)+(r.cut!=null?' · 切角 '+r.cut.toFixed(1)+'°':'');
     $('mark').hidden=$('contact').disabled=!r.firstTime;
     $('mark').style.left=100*(r.firstTime||0)/r.time+'%';

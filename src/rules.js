@@ -12,7 +12,7 @@ export function pocketName(p){
   return (globalThis.innerHeight>globalThis.innerWidth*1.38?
     ['右中','右上','左上','左中','右下','左下']:pocketNames)[p];
 }
-export const defaults={kind:'cpu',level:1,race:1,first:0,reds:15,guide:true,strict:true,called:false,alternate:true};
+export const defaults={kind:'cpu',level:1,race:1,first:0,reds:15,guide:false,strict:true,called:false,alternate:true};
 export const cpu=g=>g.match && g.match.kind==='cpu'&&g.match.turn===1&&g.match.winner==null;
 export const player=(m,t=m.turn)=>m.kind==='cpu'?(t?'电脑':'你'):'玩家 '+(t+1);
 export const over=m=>m.winner!=null && m.frames[m.winner]>=m.race;
@@ -29,16 +29,17 @@ export function begin(g,config={},previous=null){
   g.angle=pool(g)?0:Math.atan2((g.balls[6+reds].z+.014)-g.cue.z,g.balls[6+reds].x-g.cue.x);
 }
 export function allowedPlace(g,x,z){
-  if(g.drill||!g.free(x,z))return false;
+  if((g.drill&&!(g.drill.solo&&!g.drill.done&&g.report?.practiceHand))||!g.free(x,z))return false;
   const m=g.match;
-  if(!m)return true;
+  const zone=m?m.hand:g.report?.practiceHand||'any';
   const line=g.bed.baulk-g.bed.L;
-  return m.hand==='any'||m.hand==='line'&&x<line||m.hand==='D'&&x<=line&&Math.hypot(x-line,z)<=.292;
+  return zone==='any'||zone==='line'&&x<line||zone==='D'&&x<=line+1e-9&&Math.hypot(x-line,z)<=.292000001;
 }
-export function eligible(g,include=[]){
+export function eligible(g,include=[],original=false){
   const m=g.match;
   const ids=g.balls.map((b,i)=>i&&(!b.down||include.includes(i))?i:0).filter(Boolean);
   if(!m)return ids;
+  if(m.nomination&&!original)return [m.nomination];
   if(!pool(g))return ids.filter(i=>m.phase==='red'?i>=7:m.phase==='color'?i<=6:i===m.on);
   const own=m.groups[m.turn];
   const targets=ids.filter(i=>{
@@ -53,6 +54,7 @@ export function needCall(g){
 export function targetName(g){
   const m=g.match;
   if(pool(g))return !g.shots?'开球':eligible(g).some(i=>g.balls[i].id===8)?'黑 8':groups[m.groups[m.turn]];
+  if(m.nomination)return '自由球 · '+names[m.nomination];
   return m.phase==='red'?'红球':m.phase==='color'?'任选彩球':names[m.on];
 }
 function place(g,i,x,z){
@@ -61,7 +63,7 @@ function place(g,i,x,z){
 }
 function available(g,i,x,z){
   const {r,L,W}=g.bed;
-  return Math.abs(x)<=L-r&&Math.abs(z)<=W-r&&g.balls.every((b,j)=>i===j||b.down||Math.hypot(x-b.x,z-b.z)>2*r+.00001);
+  return Math.abs(x)<=L-r&&Math.abs(z)<=W-r&&g.balls.every((b,j)=>i===j||b.down||(!j&&g.match.returns.includes(0))||Math.hypot(x-b.x,z-b.z)>2*r+.00001);
 }
 function restore(g,ids){
   const original=new Practice(g.bed.mode).balls;
@@ -80,10 +82,45 @@ function restore(g,ids){
     if(point)place(g,i,point.x,point.z);
   }
 }
+// WPBSA 2.17. Test both external tangent strokes against all balls
+// not on. An in-hand sighting is sampled across the entire D.
+export function snookered(g,only=0){
+  const {balls,match:m}=g,on=eligible(g),size=g.bed.r*2;
+  if(!on.length)return false;
+  const blockers=balls.filter((b,i)=>i&&!b.down&&!on.includes(i)&&(!only||i===only));
+  if(!blockers.length)return false;
+  function clear(x,z){
+    return on.some(i=>{
+      const u=balls[i].x-x,v=balls[i].z-z,d=Math.hypot(u,v);
+      if(d<=size)return true;
+      const a=Math.atan2(v,u),k=Math.asin(size/d),end=Math.sqrt(d*d-size*size);
+      return [a-k,a+k].every(angle=>{
+        const dx=Math.cos(angle),dz=Math.sin(angle);
+        return blockers.every(b=>{
+          const x0=b.x-x,z0=b.z-z,t=x0*dx+z0*dz;
+          return t<=0||t>=end||Math.abs(x0*dz-z0*dx)>=size-1e-7;
+        });
+      });
+    });
+  }
+  if(clear(g.cue.x,g.cue.z))return false;
+  if(m.hand==='D'){
+    const line=g.bed.baulk-g.bed.L;
+    for(let j=0;j<=12;j++)for(let n=0;n<=48;n++){
+      const a=Math.PI*n/48,r=.292*(12-j)/12,x=line-r*Math.sin(a),z=r*Math.cos(a);
+      if(allowedPlace(g,x,z)&&clear(x,z))return false;
+    }
+  }
+  return true;
+}
+export function freeOptions(g){
+  if(!g.match?.freeBall)return [];
+  return colors.filter(i=>i!==g.match.on&&!g.balls[i].down);
+}
 function hand(g,zone){
   g.match.hand=zone;
   const line=g.bed.baulk-g.bed.L;
-  if(zone==='any'&&allowedPlace(g,g.cue.x,g.cue.z))return;
+  if(zone==='any'&&!g.cue.down&&allowedPlace(g,g.cue.x,g.cue.z))return;
   for(let i=0;i<2300;i++){
     const d=Math.sqrt(i)*.015,a=i*2.39996;
     const x=line-.134+Math.cos(a)*d,z=Math.sin(a)*d;
@@ -103,7 +140,11 @@ function eight(g,report,ids,scratch,legal){
   const num=i=>g.balls[i].id,black=ids.find(i=>num(i)===8);
   const rail=report.rails.some(e=>e.after);
   const spread=new Set(report.rails.filter(e=>e.after&&e.i).map(e=>e.i)).size;
-  let foul=scratch?'母球落袋':!report.first?'未碰目标球':!legal.includes(report.first)?'首碰错误':'';
+  let foul=scratch?'母球落袋':!report.first?'未碰目标球':!opening&&!legal.includes(report.first)?'首碰错误':'';
+  if(!foul&&report.fromLine&&!opening&&report.start){
+    const start=report.start[report.first],line=g.bed.baulk-g.bed.L;
+    if(start&&start[0]<line&&!report.crossedLine)foul='线后球未越开球线';
+  }
   if(!foul&&m.strict&&!ids.length){
     if(opening&&spread<4)foul='开球未进球且不足四颗目标球碰库';
     if(!opening&&!rail)foul='碰球后未进球也未碰库';
@@ -126,7 +167,14 @@ function eight(g,report,ids,scratch,legal){
   if(m.groups[0]){
     m.score=m.groups.map(side=>g.balls.slice(1).filter(b=>b.down&&group(b.id)===side).length);
   }
-  if(foul&&m.winner==null)hand(g,opening?'line':'any');
+  // A complete miss or scratch takes precedence as a separate opening foul (§5.5).
+  const weak=opening&&m.strict&&!!report.first&&!ids.length&&!scratch&&spread<4;
+  if(weak&&m.breakWarning===t)win(m,other,'再次开球不足四球碰库');
+  if(foul&&m.winner==null){
+    m.breakChoice=weak?'weak':null;
+    // A scratched cue has no position at which to accept the table (CBSA §5.4).
+    hand(g,opening&&!weak?'line':'any');
+  }
   const info=opening&&black?'黑 8 已复位':assigned;
   return {points,foul,info,assigned:!!assigned};
 }
@@ -134,15 +182,18 @@ function snooker(g,report,ids,scratch,legal){
   const m=g.match,t=m.turn,other=1-t,{first}=report;
   const reds=g.balls.slice(7).filter(b=>!b.down).length;
   const clearing=m.phase==='clear',last=clearing&&m.on===6;
-  const wrong=ids.filter(i=>!legal.includes(i)||(m.phase==='color'&&i!==first));
-  const foul=scratch?'母球落袋':!first?'未碰目标球':!legal.includes(first)?'首碰'+label(g,first)+'错误':wrong.length?'误入'+label(g,wrong[0]):'';
-  const points=foul?0:ids.reduce((s,i)=>s+value(i),0);
+  const nominee=m.nomination,onValue=clearing?value(m.on):1;
+  m.nomination=null;m.freeBall=false;
+  const wrong=ids.filter(i=>i!==nominee&&(!legal.includes(i)||(m.phase==='color'&&i!==first)));
+  let foul=scratch?'母球落袋':!first?'未碰目标球':(nominee?first!==nominee:!legal.includes(first))?'首碰'+label(g,first)+'错误':wrong.length?'误入'+label(g,wrong[0]):'';
+  if(!foul&&nominee&&!ids.length&&!(clearing&&m.on===5)&&snookered(g,nominee))foul='用指定自由球做成障碍';
+  const points=foul?0:nominee?(clearing?Math.min(ids.length,1):ids.length)*onValue:ids.reduce((s,i)=>s+value(i),0);
   let info='',penalty=0;
   if(foul){
-    penalty=Math.max(4,clearing?value(m.on):0,value(first),...wrong.map(value));
+    penalty=Math.max(4,m.phase==='color'&&first>=7?7:0,clearing?value(m.on):0,nominee&&first===nominee?onValue:value(first),...wrong.map(value));
     m.score[other]+=penalty;info='对方 +'+penalty+' 分';
   }else m.score[t]+=points;
-  if(!clearing||foul)restore(g,ids.filter(i=>i<7));
+  restore(g,ids.filter(i=>i<7&&(!clearing||foul||i===nominee)));
   if(last&&(points||foul)){
     if(m.score[t]!==m.score[other])win(m,m.score[t]>m.score[other]?t:other,'决胜黑球');
     else{
@@ -154,13 +205,15 @@ function snooker(g,report,ids,scratch,legal){
     if(m.phase==='red'&&points)m.phase='color';
     else if(reds)m.phase='red';
     else{m.phase='clear';m.on=3;}
-  }else if(points)m.on=colors[colors.indexOf(m.on)+1];
+  }else if(points&&ids.includes(m.on))m.on=colors[colors.indexOf(m.on)+1];
   if(scratch&&m.winner==null)hand(g,'D');
   return {points,foul,info,penalty};
 }
 export function adjudicate(g,r=g.report){
   const m=g.match,t=m.turn,ids=r.pots.map(p=>p.i).filter(Boolean),scratch=r.pots.some(p=>!p.i);
-  const legal=eligible(g,ids);
+  r.fromLine=m.hand==='line';
+  m.breakChoice=null;m.playAgain=false;
+  const legal=eligible(g,ids,true);
   m.hand=null;m.returns=[];m.tiebreak=false;
   if(scratch)m.returns.push(0);
   const result=(pool(g)?eight:snooker)(g,r,ids,scratch,legal);
@@ -169,8 +222,12 @@ export function adjudicate(g,r=g.report){
   if(!foul)stat.pots+=pool(g)?points:ids.length;
   m.run+=points;m.runs[t]=Math.max(m.runs[t],m.run);
   if((!points||m.tiebreak)&&m.winner==null){m.turn=1-t;m.run=0;}
+  if(!pool(g)&&foul&&m.winner==null&&!m.tiebreak){
+    m.playAgain=!cpu(g);
+    if(snookered(g)){m.freeBall=true;result.info+=' · 可指定自由球';}
+  }
   m.call=-1;
-  const summary=[foul|| (points?(pool(g)?'进 '+points+' 球':'得 '+points+' 分'):'未得分'),info].filter(Boolean).join(' · ');
+  const summary=[foul|| (points?(pool(g)?'进 '+points+' 球':'得 '+points+' 分'):'未得分'),result.info].filter(Boolean).join(' · ');
   const event={turn:t,shot:g.shots,first:r.first,score:[...m.score],pots:ids,summary,...result,report:r};
   m.log.push(event);
   if(m.log.length>20)delete m.log[m.log.length-21].report;

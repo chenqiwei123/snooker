@@ -1,4 +1,22 @@
-import {MediaEffects} from './media.js';
+import {MediaEffects,wavURL} from './media.js';
+import {renderImpact,Rolling,rollWave,motion} from './acoustics.js';
+export {profile} from './acoustics.js';
+const roller=new Rolling();
+let clothPlayer;
+export function rolling(game,view){
+  const state=muted||globalThis.document?.hidden?null:motion(game,view);
+  try{
+    roller.update(context,master,!usingMedia&&context?.state==='running'?state:null);
+    if(usingMedia&&state){
+      if(!clothPlayer){
+        clothPlayer=new Audio();clothPlayer.loop=true;
+        clothPlayer.src=wavURL(rollWave(24000),24000);
+      }
+      clothPlayer.volume=state.volume;clothPlayer.playbackRate=state.rate;
+      if(clothPlayer.paused)clothPlayer.play()?.catch(()=>{});
+    }else if(clothPlayer&&!clothPlayer.paused)clothPlayer.pause();
+  }catch{}
+}
 
 let context,master,voices=0,epoch=0,lastHit=-1,bank;
 let media,muted=false,compat=false,usingMedia=false,blocked=false,onStatus=()=>{};
@@ -63,7 +81,6 @@ if(typeof document!=='undefined')document.addEventListener('DOMContentLoaded',()
   media?.sounds.clear();
   el.remove();
 },{once:true});
-const tau=Math.PI*2;
 function createContext(){
   const Constructor=window.AudioContext||window.webkitAudioContext;
   const ctx=new Constructor();
@@ -123,6 +140,7 @@ export function recover(){
   if(!muted&&(blocked||!primed||!usingMedia&&context?.state!=='running'))enable();
 }
 export function pause(){
+  rolling(null);
   clearDelayed();
   primed=false;lastStatus=undefined;
   media?.stop();
@@ -130,51 +148,8 @@ export function pause(){
 }
 export function mute(){muted=true;pause();}
 
-// Frequencies and decay times are sound-design parameters, in Hz and seconds.
-export function profile(type,normal,tangent=0,pool=false){
-  const head=normal/(Math.hypot(normal,tangent)||1);
-  const force=1-Math.exp(-normal*.64);
-  const bright=.23+.49*force+.28*head;
-  const pitch=(pool?.93:1)*(.82+.25*bright);
-  const body={
-    ball:[[1260,.0027,.45],[2380,.0035,.69],[3790,.0022,bright*.6],[6340,.0016,bright*.39]],
-    cue:[[330,.011,.45],[720,.006,.55],[1650,.003,.5],[4100,.002,.35*bright]],
-    rail:[[104,.022,.39],[212,.014,.64],[438,.007,.35],[1020,.003,.17]],
-    pocket:[[94,.032,.45],[194,.018,.67],[375,.012,.41],[833,.007,.27]]
-  }[type];
-  const level=(type==='pocket'?.17+.19*force:.36*Math.pow(force,.58))*(.64+.36*head);
-  return {body,level,bright,pitch,head};
-}
 export function samples(rate,type,normal,tangent=0,pool=false){
-  const {body,level,bright,pitch,head}=profile(type,normal,tangent,pool);
-  const len={ball:.125,cue:.125,rail:.16,pocket:.26}[type];
-  const index=type==='cue'?0:type==='ball'?(head<.55?2:normal>2?3:1):4;
-  const ratio=(type==='rail'?1.53:1)*pitch*48000/rate;
-  const mix=type==='ball'?.88:type==='cue'?.78:type==='rail'?.32:.66;
-  const wave=new Float32Array(Math.ceil(rate*len));
-  let seed=8831,low=0;
-  for(let i=0;i<wave.length;i++){
-    const t=i/rate;
-    let v=0;
-    for(const [f,d,a] of body)v+=a*Math.sin(t*tau*f*pitch)*Math.exp(-t/(d*(.68+.5*bright)));
-    const rnd=(seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1;
-    low+=(rnd-low)*(type==='ball'?.64:type==='cue'?.32:.12);
-    const scrape=type==='ball'?(.15+.58*(1-head)):type==='pocket'?.62:.33;
-    v+=low*(.72*Math.exp(-t/.0014)+scrape*Math.exp(-t/(type==='ball'?.004:.012)));
-    if(type==='pocket'){
-      // Ball in the leather jaws, then two softer net/return impacts.
-      for(const [start,amp] of [[.052,.52],[.126,.28]]){
-        if(t>start)v+=amp*(Math.sin((t-start)*tau*312)+low*2)*Math.exp(-(t-start)/.018);
-      }
-    }
-    if(bank){
-      const offset=i*ratio,k=Math.floor(offset),j=index*4800+k;
-      const sample=k<(index===4?9407:4799)?(bank[j]+(bank[j+1]-bank[j])*(offset-k))/32768:0;
-      v=v*(1-mix)+sample*mix*(type==='ball'?2.3:1.65);
-    }
-    wave[i]=v*level;
-  }
-  return wave;
+  return renderImpact(rate,type,normal,tangent,pool,bank);
 }
 export function play(type,normal,x,tangent=0,z=0,stamp=0,pool=false,space){
   if(muted||globalThis.document?.hidden)return;

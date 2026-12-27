@@ -1,5 +1,5 @@
 import {Practice,guide,clamp} from './game.js';
-import {eligible,pool,allowedPlace,adjudicate} from './rules.js';
+import {eligible,pool,allowedPlace,adjudicate,freeOptions} from './rules.js';
 
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>Math.atan2(b.z-a.z,b.x-a.x);
@@ -66,12 +66,19 @@ export function simulate(g,s){
   trial.bed=g.bed;
   trial.balls=g.balls.map(b=>({...b}));
   trial.angle=s.angle;trial.shots=g.shots;
+  if(g.match?.hand==='line')trial.match={hand:'line'};
   trial.strike(s.power,s.side,s.top);
   for(let n=0;n<8000&&trial.moving;n++)trial.tick();
   return trial;
 }
 export function plan(g,random=Math.random){
-  const m=g.match,targets=eligible(g);
+  const m=g.match;
+  if(m.freeBall&&!m.nomination){
+    // Accept a free ball when it offers a clearer pot than the ball on.
+    const substitute=attacks(g,g.cue,freeOptions(g))[0];
+    if(substitute&&substitute.rank<(attacks(g)[0]?.rank??Infinity))m.nomination=substitute.i;
+  }
+  const targets=eligible(g);
   const opening=!g.shots&&pool(g);
   let action;
   if(opening)action={angle:0,power:89,i:1,p:0,side:0,top:.15};

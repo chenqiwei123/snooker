@@ -1,3 +1,4 @@
+import {name} from '../wx/brand.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { canvasMap } from './materials.js';
@@ -209,7 +210,7 @@ function cabinet(group,bed,m){
   }
   const mark=canvasMap(1024,128,(ctx,w,h)=>{
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#d1a05a';
-    ctx.font='bold italic 74px Arial';ctx.fillText('C U E C R A F T',w/2,h/2);
+    ctx.font='bold 79px sans-serif';ctx.fillText(name,w/2,h/2);
   });
   mark.colorSpace=T.SRGBColorSpace;
   for(let t of [-1,1]){
@@ -219,7 +220,7 @@ function cabinet(group,bed,m){
       mesh(g,new T.PlaneGeometry(.46,.058),new T.MeshBasicMaterial({map:mark,transparent:true}),s*L/2,0,0);
     }
   }
-  const floor=mesh(group,new T.PlaneGeometry(60,60),m.floor,0,-height-.002,0);floor.rotation.x=-Math.PI/2;
+  const floor=mesh(group,new T.PlaneGeometry(60,60),m.floor,0,-height-.002,0);floor.name='roomFloor';floor.rotation.x=-Math.PI/2;
 }
 export function makeTable(group,bed,m){
   const {L,W}=bed;

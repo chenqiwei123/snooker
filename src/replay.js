@@ -19,7 +19,7 @@ export function describe(r){
 export class Replay{
   constructor(report){
     this.source=report;this.duration=report.time;
-    this.speed=report.lesson!=null?.5:1;this.playing=true;
+    this.speed=report.lesson!=null||report.solo?.5:1;this.playing=true;
     this.reset();
   }
   reset(){
@@ -39,7 +39,7 @@ export class Replay{
     if(this.ticks>ticks){this.reset();rewind?.();}
     const g=this.game;
     g.sound=sound;
-    if(!this.ticks&&ticks)sound?.('cue',this.source.v,g.cue.x,Math.hypot(this.source.top,this.source.side)*this.source.v,g.cue.z,0);
+    if(!this.ticks&&ticks)sound?.(this.source.tip?.miscue?'miscue':'cue',this.source.v,g.cue.x,Math.hypot(this.source.top,this.source.side)*this.source.v,g.cue.z,0);
     while(this.ticks<ticks&&g.moving){
       const b=g.balls[this.other];
       if(b&&!b.down){

@@ -1,3 +1,8 @@
+import {choices,drawZone,offerDecision,pendingDecision,positionAt,decide,prompt,placementHint,zone} from './placement.js';
+import {Tips} from './grip.js';
+import {editBoard} from './board-dialog.js';
+import {pattern,layout,beginSolo,retryShot,soloReport,soloLine,previewShot} from './solo.js';
+import {savedBoard,saveBoard} from './club.js';
 import {drawMap,lookAtMap} from './overview.js';
 import {Stroke,rest,gate,idleGap,tipGap,backswing} from './stroke.js';
 import {Cinema} from './cinema.js';
@@ -16,12 +21,14 @@ const $=id=>document.getElementById(id), canvas=$('scene');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const games={snooker:null,eight:null};
 let loadingScreen=$('opening');
-const options={power:65,spin:{x:0,y:0},assist:true,placing:false,stroke:0};
+const options={power:65,spin:{x:0,y:0},assist:false,placing:false,stroke:0};
 let view,game,club,sound=true,shot=null,elapsed=0,last=0,queued=false,timer,gesture;
 let pending=[],computerTimer,automatic=false,manual={power:65,x:0,y:0},botShot=null;
-let hand=null,manualMode=false,classicPower=65;
-try{manualMode=localStorage.getItem('cuecraft-stroke')==='manual';}catch{}
-let preference=true,cinema,auto=true;
+let arranging=false;
+let hand=null,preference=false,cinema,auto=true,tipState;
+try{tipState=JSON.parse(localStorage.getItem('cuecraft-tips'));}catch{}
+const tips=new Tips(tipState);
+function saveTips(){try{localStorage.setItem('cuecraft-tips',JSON.stringify(tips.levels));}catch{}}
 try{auto=localStorage.getItem('cuecraft-auto')!=='off';}catch{}
 const announcer=new Announcer(()=>{
   const hint=$('voiceHint');
@@ -43,8 +50,9 @@ function restore(lesson){
   else{checkCamera();ready();queueCPU();schedule();}
 }
 const pointers=new Map();
-const busy=()=>!!hand||!!cinema?.movie||!!shot||!!game?.moving||pending.length>0;
-const locked=()=>busy()||options.placing||cpu(game)||game.match?.winner!=null||game.drill?.done;
+const busy=()=>!!tips.job||!!hand||!!cinema?.movie||!!shot||!!game?.moving||pending.length>0;
+const unavailable=()=>arranging||!!view.scanning||!!view.entry||!!view.detail||busy()||options.placing||cpu(game)||game.match?.winner!=null||game.drill?.done;
+const locked=()=>!!view.walk||unavailable();
 const modal=()=>!!document.querySelector('dialog[open]');
 const canPlace=()=>!game.drill&&(!game.match||!!game.match.hand);
 const restricted=()=>game.drill?.exam||game.match?.guide===false;
@@ -120,19 +128,70 @@ function listenForSound(){
     audio.play('ball',3.2,0,0,0,0,pool(game));
   };
 }
+function showPlacement(){
+  if(cpu(game)||busy()||!game||!zone(game)&&!game.match?.freeBall&&!game.match?.playAgain)return;
+  arranging=true;options.placing=true;closePanels();pointers.clear();gesture=null;
+  view.preset('top');checkCamera();
+  $('placeTitle').textContent=prompt(game);
+  $('placeHint').textContent=placementHint(game);
+  const buttons=$('placeActions');buttons.replaceChildren();
+  for(const [key,title] of choices(game)){
+    const b=document.createElement('button');b.textContent=title;
+    b.onclick=()=>{
+      if(!decide(game,key)){save(game);showPlacement();return;}
+      arranging=options.placing=false;save(game);view.insets=null;
+      if(key==='opponent')notify('裁判提醒 · 再次开球散球不足将判负');
+      if(view.playerLed&&!cpu(game))view.walkAround();
+      checkCamera();ready();queueCPU();schedule();
+    };
+    buttons.append(b);
+  }
+  ready();schedule();
+}
+function putWhite(x,y){
+  if(!zone(game))return;
+  const ok=positionAt(game,view,x,y);
+  $('placeHint').textContent=ok?'可继续移动，确认后再瞄准':'位置无效，保留上次合法落点';
+  schedule();
+}
 function ready(){
   const m=game.match,d=game.drill;
   const free=!m&&!d;
-  const showHand=manualMode&&!cpu(game);
-  document.body.classList.toggle('manual',showHand);
-  $('runner').hidden=$('backLabel').hidden=!showHand;
-  $('method').disabled=locked();
-  $('method').setAttribute('aria-pressed',showHand);
-  $('method').textContent=showHand?'⇄ 点按击球':'⇄ 手动运杆';
-  $('modeTip').innerHTML=showHand?'<kbd>M</kbd>点按模式':'<kbd>Space</kbd>击球';
+  document.body.classList.toggle('arranging',arranging);
+  $('placeMap').hidden=$('placeCard').hidden=!arranging;
+  $('placeAgain').hidden=arranging||!zone(game)||cpu(game)||!!busy()||!!view.detail||view.mode==='cue';
+  document.body.classList.toggle('immersive',!!view.immersive);
+  document.body.classList.toggle('scanning',!!view.scanning);
+  document.body.classList.toggle('aimTools',!!view.showTools);
+  document.body.classList.toggle('sighting',!!gesture?.moved&&view.mode==='cue');
+  $('aimTools').textContent=view.showTools?'收起':'菜单';
+  $('aimTools').setAttribute('aria-expanded',!!view.showTools);
+  $('immerse').disabled=$('inspect').disabled=!!locked();
+  document.body.classList.toggle('inspecting',!!view.detail);
+  $('detailBar').hidden=!view.detail;
+  if(view.detail)$('detailName').textContent=label(game,view.detail.index);
+  document.body.classList.add('manual');
+  document.body.classList.toggle('walking',!!(view.walk||view.entry));
+  document.body.classList.toggle('chalking',!!tips.job);
+  $('walkBar').hidden=!view.walk||!!tips.job;
+  $('walkInfo').hidden=!view.walk||busy();
+  if(view.walk){
+    const table=pool(game)?'中式八球':'斯诺克';
+    $('walkScore').textContent=m?player(m)+' · '+targetName(game)+'　'+m.score.join(' ∶ '):table+'　'+game.shots+' 杆 · 已进 '+game.potted+' 球';
+    $('walkEyes').textContent=view.walk.nextView;
+    $('walkLow').disabled=$('walkChalk').disabled=busy()||cpu(game);
+    $('walkChalk').textContent='擦粉 '+Math.round(tips.at(view.cueIndex)*100)+'%';
+    $('walkChalk').classList.toggle('dry',tips.at(view.cueIndex)<.45);
+    $('walkNote').textContent=game.moving?'观察走位 · 等球停稳再出杆':view.walk.selected&&view.walk.moving?'正在走位 · 轻点台面停下':'左右拖动绕台 · 站位决定方向 · 点台面走位';
+  }
+  $('walk').disabled=$('chalk').disabled=!!locked();
+  const level=tips.at(view.cueIndex);
+  $('chalk').textContent='擦巧粉 '+Math.round(level*100)+'%';
+  $('chalk').classList.toggle('dry',level<.45);
+  if(!hand)$('runner').closest('.powerBox').style.translate='';
   $('runner').setAttribute('aria-disabled',!!locked()&&!hand);
   if(!hand&&!shot){
-    options.stroke=showHand?idleGap-tipGap(options.power):0;
+    options.stroke=cpu(game)?0:idleGap-tipGap(options.power);
     paintHand();
   }
   $('watch').hidden=!game.report?.start||busy();
@@ -146,29 +205,22 @@ function ready(){
   $('stance').title=view.mode==='cue'?'起身看全桌 (V)':'趴台瞄准 (V)';
   $('undo').hidden=!free;
   $('reset').hidden=!!m||!!d?.exam;
-  $('shoot').disabled=locked()||observing;
-  $('shoot').querySelector('span').textContent=pending.length?'复位中':busy()?'击球中':cpu(game)?'电脑':d?.done||m?.winner!=null?'已结束':'击球';
   $('undo').disabled=!free||!game.history.length||busy()||options.placing||pending.length;
   $('reset').disabled=!!m||d?.exam||busy();
   $('reset').querySelector('span').textContent=d?'重练':'重摆';
   $('reset').title=m?'比赛中不可重摆':d?.exam?'测评中不可重摆':'重新摆球 (R)';
   options.waiting=!!d?.done||m?.winner!=null;
-  options.assist=preference&&!restricted()&&!cpu(game);
+  options.assist=d?.solo?d.coaching:preference&&!restricted()&&!cpu(game);
   $('assist').disabled=!!restricted()||cpu(game);
   $('assist').setAttribute('aria-pressed',!!options.assist);
   $('camera').disabled=!!hand;
   $('spin').disabled=locked();
-  $('power').disabled=locked();
   $('clubBar').inert=busy();
   $('analysis').disabled=busy();$('help').disabled=busy();
   canvas.style.cursor=observing||locked()?'grab':'crosshair';
   club.refresh();
 }
-function power(v){
-  $('power').value=options.power=v;
-  $('power').style.setProperty('--value',v+'%');
-  $('percent').textContent=v+'%';
-}
+function power(v){options.power=v;}
 function queueCPU(){
   clearTimeout(computerTimer);
   if(!cpu(game)||busy()||modal())return;
@@ -176,7 +228,7 @@ function queueCPU(){
     if(!cpu(game)||busy()||modal())return;
     if(announcer.current&&performance.now()-lastCall<5200){queueCPU();return;}
     if(botShot){shoot(true);return;}
-    if(view.mode==='cue')camera('free');
+    if(view.mode==='cue'||view.walk)camera('free');
     botShot=plan(game);
     automatic=true;manual={power:options.power,...options.spin};
     game.angle=botShot.angle;game.match.call=needCall(game)?botShot.p:-1;
@@ -199,6 +251,7 @@ function returnBalls(ids){
 let lastCall=0;
 function settled(){
   lastCall=performance.now();
+  const fromBot=automatic;
   restoreControls();
   const {match:m,drill:d,report:r}=game;
   if(m){
@@ -207,6 +260,10 @@ function settled(){
     speak(verdict(game,result),result);
     notify('裁判 · '+player(m,result.turn)+' '+result.summary+(m.winner==null?'　'+player(m)+'击球 · '+targetName(game):''));
     archive(game);
+  }else if(d?.solo){
+    soloReport(game);
+    if(r.pots.some(e=>!e.i))returnBalls([0]);
+    notify('教练 · '+d.info);speak(feedback(game));save(game);
   }else if(d){
     const result=assess(game);
     if(result)archive(game);else save(game);
@@ -214,16 +271,21 @@ function settled(){
   }else{
     speak(feedback(game));
     const count=r.pots.filter(e=>e.i).length;
-    if(r.pots.some(e=>!e.i)){returnBalls([0]);notify('助教 · 白球落袋，已放回开球区');}
+    if(r.pots.some(e=>!e.i)){returnBalls([0]);notify('助教 · 白球落袋，请重新摆放母球');}
     else if(game.potted===game.balls.length-1)notify('已清台 · 共 '+game.shots+' 杆');
     else if(count)notify('本杆入袋 '+count+' 颗 · 已进 '+game.potted+' 颗');
     save(game);
   }
+  if(view.walk&&(cpu(game)||m?.winner!=null||d?.done)){view.preset('free');checkCamera();}
+  if(fromBot&&view.playerLed&&!cpu(game)&&m?.winner==null)view.walkAround();
+  if(offerDecision(game))save(game);
   if(!pending.length)afterReturn();
   else ready();
 }
 function afterReturn(){
-  options.returning=null;ready();queueCPU();
+  options.returning=null;
+  if(pendingDecision(game)){showPlacement();return;}
+  ready();queueCPU();
   if(game.match?.winner!=null)club.open('details');
   if(game.drill?.exam&&game.drill.results.length===8)club.open('card');
 }
@@ -232,9 +294,14 @@ function schedule(){
 }
 function render(now){
   queued=false;
-  if(cinema.movie){cinema.draw(now);return;}
+  if(cinema.movie){
+    cinema.draw(now);audio.rolling(sound&&cinema.movie.playing?cinema.movie.game:null,view);return;
+  }
   let dt=last?Math.min(.1,(now-last)/1000):0;
   last=now;
+  if(tips.needsChalk(view.cueIndex)&&!unavailable()&&!modal()&&!view.walk?.moving&&!view.walk?.defer&&!pointers.size)chalk();
+  if(tips.advance(now)){saveTips();ready();notify('已擦巧粉 · 偏杆抓力恢复');}
+  options.chalking=tips.job;options.coating=tips.at(view.cueIndex);
   if(pending.length){
     const entry=pending[0];entry.progress+=dt/.67;options.returning=entry;
     if(entry.progress>=1){
@@ -254,7 +321,10 @@ function render(now){
       const input=shot.input;
       shot=null;options.stroke=0;
       if(view.mode==='cue')view.lock(options.spin,now);
-      game.strike(options.power,options.spin.x,options.spin.y);
+      if(input){
+        const contact=tips.apply(game,view.cueIndex,options.power,options.spin);saveTips();
+        if(contact?.miscue)notify('呲杆 · 旋转减弱，下一杆前请擦巧粉');
+      }else game.strike(options.power,options.spin.x,options.spin.y);
       if(input){
         game.report.stroke={draw:input.draw,speed:input.speed};
         vibrate(input.touch,Math.round(6+.26*options.power));
@@ -278,11 +348,20 @@ function render(now){
     }
     if(!game.moving)settled();
   }
+  audio.rolling(sound?game:null,view);
+  const entering=!!view.entry,walking=!!view.walk?.moving;
+  if(arranging)view.insets={top:20,bottom:Math.min(126,innerHeight*.3)};
   view.draw(options);
+  if(arranging){
+    const overlay=$('placeMap'),scale=Math.min(2,devicePixelRatio||1);
+    overlay.width=Math.round(innerWidth*scale);overlay.height=Math.round(innerHeight*scale);
+    const ctx=overlay.getContext('2d');ctx.scale(scale,scale);drawZone(ctx,view,game);
+  }
+  if(entering&&!view.entry||walking&&!view.walk?.moving)ready();
   if(loadingScreen){loadingScreen.remove();loadingScreen=null;}
   $('miniTable').hidden=!view.fixed||!view.gaze.wide;
   if(!$('miniTable').hidden)drawMap($('map'),game);
-  if(busy()||view.bend!=null||view.rise)schedule();
+  if(busy()||view.bend!=null||view.rise||view.walk?.moving)schedule();
 }
 function closePanels(){
   for(const n of ['spin','camera']){$(n+'Panel').hidden=true;$(n).setAttribute('aria-expanded','false');}
@@ -291,11 +370,12 @@ function camera(mode){
   if(hand)return;
   if(mode==='cue'&&busy()){notify('球停稳后可沿杆瞄准');return;}
   if(view.fixed){pointers.clear();gesture=null;}
-  if(mode==='cue'&&!reducedMotion.matches)view.lower();
+  if(mode==='cue')view.lower(view.now(),!reducedMotion.matches);
   else view.preset(mode);
   checkCamera();closePanels();ready();schedule();
 }
 function checkCamera(){
+  $('roomSwitch').textContent=view.real?'切到经典球房':'切到江景球房';
   document.body.classList.toggle('low',view.mode==='cue');
   $('auto').setAttribute('aria-pressed',auto);
   $('auto').textContent='自动趴台 · '+(auto?'开':'关');
@@ -316,10 +396,13 @@ function change(mode){
     games[mode]=new Practice(mode);
     load(games[mode]);
   }
+  const switching=!!game;
   game=games[mode];game.sound=effect;
   for(const k of Object.keys(games))$(k).setAttribute('aria-pressed',k===mode);
   selected(mode);view.load(game);camera('free');
-  power(game.drill?36:game.match&&pool(game)&&!game.shots?82:65);classicPower=options.power;spin(0,0);ready();queueCPU();
+  if(pendingDecision(game))showPlacement();
+  else if(switching&&!game.drill&&!cpu(game)&&game.match?.winner==null)walk();
+  power(game.drill?36:game.match&&pool(game)&&!game.shots?82:65);spin(0,0);ready();queueCPU();
 }
 function aim(point){
   if(!point||locked())return;
@@ -331,13 +414,11 @@ function defaultStance(){
   return auto&&view.mode==='free'&&view.zoom===1&&view.azimuth===0&&view.pitch===.913;
 }
 function shoot(bot=false,input=null){
-  if(modal()||busy()||(!bot&&locked()))return;
+  if(modal()||busy()||(!bot&&(!input||locked())))return;
   if(game.match&&needCall(game)&&game.match.call<0){club.open('call');return;}
   if(sound)audio.enable();
   gesture=null;pointers.clear();
   announcer.stop();closePanels();
-  if(!bot&&!input&&defaultStance())camera('cue');
-  if(input)view.bend=null;
   shot={input,duration:input?clamp(input.gap/(.45+.055*input.power),.012,.062):.508,
     start:Math.max(performance.now(),view.bend==null?0:view.bend+530)};
   ready();schedule();
@@ -371,9 +452,10 @@ function undo(){
   clearAction();camera('free');ready();schedule();save(game);notify('已撤销');
 }
 function command(action,config){
+  if(action==='autoChalk'){tips.automatic=config;schedule();return;}
   if(action==='cueChange'){
     view.cueIndex=cueId(config);
-    schedule();return;
+    ready();schedule();return;
   }
   if(action==='soundOn'){
     if(!sound)$('sound').click();
@@ -381,22 +463,42 @@ function command(action,config){
   }
   if(busy())return;
   const {match:m,drill:d}=game;
+  if(['editBoard','loadBoard','saveDraft','importBoard'].includes(action)||action.startsWith('pattern')){
+    if((m&&m.winner==null)||(d?.exam&&!d.done))return;
+    if(action==='editBoard'||action==='loadBoard'||action==='importBoard'){
+      editBoard(game,action==='loadBoard'?savedBoard(game):layout(game),draft=>command('saveDraft',draft),action==='importBoard');return;
+    }
+  }
+  if(d?.solo){
+    if(action==='showShot'){if(d.solution)filmed(previewShot(game));return;}
+    if(action==='toggleGuide'){d.coaching=!d.coaching;ready();save(game);schedule();return;}
+  }
   if(action.startsWith('demo')){filmed(demonstration(game.bed.mode,+action.slice(4)));return;}
   if(action.startsWith('film')){
     filmed(action==='film'?game.report:m.log.find(e=>e.shot===+action.slice(4))?.report);return;
   }
   if(action==='hint'){
     if(!d?.solution||d.exam||d.done)return;
+    if(d.solo)d.coaching=true;
     const s=d.solution;d.hinted=true;game.angle=s.angle;
+    if(view.station){view.stand();view.walk.target(game,s.angle);}
     power(s.power);spin(s.side,s.top);preference=true;
-    ready();schedule();save(game);classicPower=s.power;notify(manualMode?'已瞄准 · 参考力度 '+s.power+'%，切换点按可按参考力度出杆':'助教已瞄准 · 按空格试打');return;
+    ready();schedule();save(game);notify((view.walk?'正走向参考站位':'已瞄准')+' · 参考力度 '+s.power+'%，请自行运杆');return;
   }
   if(action.startsWith('bag')){
     m.call=+action.slice(3);ready();save(game);schedule();return;
   }
   if(action==='confirm'){concede(game);speak(verdict(game));archive(game);ready();schedule();club.open('details');return;}
   clearAction();clearTimeout(timer);$('toast').style.opacity=0;
-  if(action==='begin')begin(game,config);
+  const prior=game.report;
+  if(action==='saveDraft'){
+    if(!beginSolo(game,config))return;
+    saveBoard(game,config);
+  }else if(action.startsWith('pattern')){
+    const i=+action.slice(7);beginSolo(game,pattern(game,i),i);
+  }else if(action==='retry'&&d?.solo)beginSolo(game,d.initial,d.index);
+  else if(action==='againShot'&&d?.solo){if(!retryShot(game))return;}
+  else if(action==='begin')begin(game,config);
   else if(action==='nextFrame')begin(game,m,over(m)?null:m);
   else if(action==='free'){game.reset();game.match=null;game.drill=null;}
   else if(action==='exam')setup(game,0,true);
@@ -405,9 +507,15 @@ function command(action,config){
   else if(action==='next'&&d)setup(game,(d.index+1)%lessons.length,d.exam,d.results);
   else return;
   view.active.balls.forEach(({ball,orientation})=>ball.quaternion.copy(orientation));
-  camera('free');spin(0,0);power(game.drill?36:pool(game)?82:65);ready();save(game);queueCPU();
-  classicPower=options.power;
-  if(game.drill)notify('助教 · '+task(game));
+  if(action==='begin'||action==='nextFrame')preference=!!game.match.guide;
+  if(action==='free'||action.startsWith('drill'))preference=false;
+  camera(game.drill?.solo?'top':'free');
+  if(['begin','nextFrame'].includes(action))view.playerLed=true;
+  if(['free','begin','nextFrame'].includes(action)&&!cpu(game))walk();
+  if(action==='againShot'&&prior){spin(prior.side,prior.top);power(prior.power);}
+  else{spin(0,0);power(game.drill?36:pool(game)?82:65);}
+  ready();save(game);queueCPU();
+  if(game.drill)notify('助教 · '+(game.drill.solo?soloLine(game):task(game)));
   if(game.match){
     if(sound)audio.enable();
     lastCall=performance.now();
@@ -428,24 +536,35 @@ function paintHand(s){
 function vibrate(touch,ms){
   if(touch&&navigator.vibrate&&!reducedMotion.matches)navigator.vibrate(ms);
 }
-function toggleMethod(){
+function chalk(){
+  if((view.walk?busy()||cpu(game):locked())||view.fixed||pointers.size)return;
+  view.walk?.stop();
+  if(sound)audio.enable();
+  closePanels();tips.start(view.cueIndex,performance.now());effect('chalk',1.8,0,0,0,0);ready();notify('轻擦皮头 · 正在上粉');schedule();
+}
+function walk(){
   if(locked()||view.fixed)return;
-  manualMode=!manualMode;
-  try{localStorage.setItem('cuecraft-stroke',manualMode?'manual':'click');}catch{}
-  if(manualMode){
-    classicPower=options.power;
-    if(defaultStance())camera('cue');
-  }else power(classicPower);
-  ready();schedule();
+  view.playerLed=true;
+  if(view.station)view.stand(view.now(),!reducedMotion.matches);else view.walkAround();
+  closePanels();checkCamera();ready();schedule();
 }
 function startStroke(e){
-  if(!manualMode||e.button!==0||locked()||modal()||view.fixed||pointers.size)return;
+  if(e.button!==0||locked()||modal()||view.fixed||pointers.size)return;
   e.preventDefault();
   if(game.match&&needCall(game)&&game.match.call<0){club.open('call');return;}
   if(sound)audio.enable();
   announcer.stop();closePanels();
-  if(defaultStance())camera('cue');
   const bar=$('strokeBar'),box=bar.getBoundingClientRect();
+  if(defaultStance()||view.showTools){
+    // Keep the slider under the finger while automatic lowering changes
+    // the layout. Leave it in its new position once the stroke ends.
+    if(defaultStance())camera('cue');
+    else{view.showTools=false;ready();}
+    const next=bar.getBoundingClientRect();
+    const powerBox=bar.closest('.powerBox');
+    const scale=powerBox.getBoundingClientRect().width/powerBox.offsetWidth;
+    powerBox.style.translate=((box.left-next.left)/scale)+'px '+((box.top-next.top)/scale)+'px';
+  }
   bar.setPointerCapture(e.pointerId);
   const x=(e.clientX-box.left)/box.width;
   hand={id:e.pointerId,box,offset:Math.abs(x-rest)<.085?rest-x:0,
@@ -478,6 +597,11 @@ function gesturePair(){
 function finishGesture(e){
   if(!pointers.has(e.pointerId))return;
   pointers.delete(e.pointerId);
+  if(gesture?.kind==='walk'){
+    view.stopWalk();
+    if(!gesture.stopping&&!gesture.moved&&e.type==='pointerup'&&Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)<5)
+      view.sight(e.clientX,e.clientY);
+  }
   if(gesture?.kind==='place'){
     if(!gesture.saved&&view.mode!=='cue'&&e.type==='pointerup')notify('拖动白球可重新摆放');
     if(gesture.saved)save(game);
@@ -488,20 +612,75 @@ function finishGesture(e){
   schedule();
 }
 function centerLook(wide=false){
+  if(view.scanning){gesture=null;pointers.clear();view.finishScan();ready();schedule();return;}
   if(!view.fixed)return;
   view.center(wide);
   $('wide').setAttribute('aria-pressed',wide);
   schedule();
 }
+function inspect(step){
+  if(hand||cinema.movie||(!view.detail&&locked()))return;
+  if(step===null)view.detail=null;
+  else view.inspectBall(step);
+  gesture=null;pointers.clear();closePanels();ready();schedule();
+}
 function listen(){
+  $('inspect').onclick=()=>inspect(0);
+  $('exitDetail').onclick=()=>inspect(null);
+  $('nextBall').onclick=()=>inspect(1);
+  $('prevBall').onclick=()=>inspect(-1);
+  $('immerse').onclick=$('restoreHud').onclick=()=>{
+    if(hand||cinema.movie)return;
+    if(view.immersive)view.immersive=false;
+    else{
+      if(locked())return;
+      view.immerse(!reducedMotion.matches);
+    }
+    checkCamera();closePanels();ready();schedule();
+  };
+  $('roomSwitch').onclick=()=>{
+    view.setRoom(!view.real,!busy()&&!options.placing);
+    try{localStorage.setItem('cuecraft-room',view.real?'loft':'club');}catch{}
+    checkCamera();closePanels();ready();schedule();
+  };
   listenForSound();
-  $('method').onclick=toggleMethod;
+  $('placeAgain').onclick=showPlacement;
+  $('walkChalk').onclick=$('chalk').onclick=chalk;
+  $('walk').onclick=walk;
+  $('walkLow').onclick=()=>camera('cue');
+  $('walkEyes').onclick=()=>{if(view.walk){view.walk.cycle();ready();schedule();}};
+  $('walkBack').onclick=()=>{view.playerLed=false;camera('free');};
+  let stepKey=null,stepPointer=null;
+  function releaseStep(){
+    stepKey=stepPointer=null;
+    view.stopWalk();ready();schedule();
+  }
+  for(const [id,dir] of [['walkLeft',1],['walkRight',-1]]){
+    const b=$(id);
+    b.onpointerdown=e=>{
+      if(e.button!==0||!view.walk||stepPointer!=null)return;
+      b.setPointerCapture(e.pointerId);stepPointer=e.pointerId;
+      view.holdStep(dir);ready();schedule();
+    };
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+      if(e.pointerId===stepPointer)releaseStep();
+    };
+    b.onclick=e=>{if(e.detail===0&&view.walk){view.holdStep(dir);releaseStep();}};
+  }
+  document.addEventListener('keyup',e=>{if(e.code===stepKey)releaseStep();});
+  $('scan').onclick=()=>{if(!locked()){closePanels();view.startScan();ready();schedule();}};
+  $('scanBack').onclick=()=>centerLook();
+  $('aimTools').onclick=()=>{closePanels();view.showTools=!view.showTools;ready();};
   const bar=$('strokeBar');
   bar.onpointerdown=startStroke;bar.onpointermove=moveStroke;
   bar.onpointerup=e=>{moveStroke(e);cancelStroke(e);};
   bar.onpointercancel=bar.onlostpointercapture=cancelStroke;
-  window.addEventListener('blur',cancelStroke);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStroke();});
+  function cancelInput(){
+    cancelStroke();pointers.clear();gesture=null;options.placing=arranging;
+    releaseStep();
+  }
+  window.addEventListener('blur',cancelInput);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelInput();});
   $('map').onclick=e=>{
     if(view.fixed){lookAtMap(view,$('map'),e);ready();schedule();}
   };
@@ -512,17 +691,26 @@ function listen(){
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
-    if(hand||shot||cinema.movie&&!view.fixed)return;
+    if(arranging||hand||view.entry||tips.job||shot||cinema.movie&&!view.fixed)return;
     view.magnify(Math.exp(-e.deltaY*.0013),e.clientX,e.clientY);schedule();
   },{passive:false});
   canvas.onpointerdown=e=>{
-    if(hand||(cinema.movie&&!view.fixed)||e.button!==0&&e.button!==2)return;
+    if(hand||tips.job||view.entry||(cinema.movie&&!view.fixed)||e.button!==0&&e.button!==2)return;
     if(busy()&&view.mode==='cue'&&!view.fixed)return;
     const x=e.clientX,y=e.clientY;
     canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x,y});
+    if(arranging){gesture={kind:'hand',x,y};putWhite(x,y);return;}
     if(pointers.size>1){
       if(gesture?.kind==='aim')game.angle=gesture.before;
+      if(view.walk)view.stopWalk();
       options.placing=false;gesture={kind:'pinch',...gesturePair()};return;
+    }
+    if(view.walk){
+      const stopping=!!(view.walk.selected&&view.walk.moving);
+      view.stopWalk();gesture={kind:'walk',stopping,x,y,startX:x,startY:y};return;
+    }
+    if(view.mode==='cue'&&!view.detail&&!view.fixed&&(view.scanning||e.button===2)){
+      view.startScan();gesture={kind:'scan',x,y};ready();return;
     }
     if(view.fixed){gesture={kind:'look',x,y};canvas.style.cursor='grabbing';return;}
     const p=view.world(x,y),r=game.bed.r;
@@ -549,11 +737,20 @@ function listen(){
       case 'pinch':{
         if(pointers.size<2)return;
         const p=gesturePair();
-        view.orbit(p.x-gesture.x,p.y-gesture.y);
+        if(view.mode!=='cue'||Math.hypot(p.x-gesture.x,p.y-gesture.y)>1+.6*Math.abs(p.d-gesture.d))
+          view.orbit(p.x-gesture.x,p.y-gesture.y);
+        if(view.mode==='cue'&&!gesture.moved){gesture.moved=true;ready();}
         if(gesture.d>0)view.magnify(p.d/gesture.d,p.x,p.y);
         Object.assign(gesture,p);if(!cinema.movie)checkCamera();schedule();return;
       }
-      case 'look':view.look(dx,dy);break;
+      case 'hand':putWhite(x,y);break;
+      case 'walk':
+        if(!gesture.moved&&Math.hypot(dx,dy)<5)return;
+        gesture.moved=true;view.orbit(dx,dy);break;
+      case 'scan':
+      case 'look':
+        if(!gesture.moved){gesture.moved=true;ready();}
+        view.look(dx,dy);break;
       case 'rotate':view.orbit(dx,dy);checkCamera();break;
       case 'place':{
         const p=view.world(x,y);
@@ -563,7 +760,16 @@ function listen(){
         }break;
       }
       case 'aim':aim(view.world(x,y));break;
-      case 'fine':game.angle+=dx*(Math.abs(dx)<3?.00038:.00165)/view.zoom;break;
+      case 'fine':
+        if(!gesture.moved){
+          if(Math.hypot(dx,dy)<(e.pointerType==='mouse'?2:5))return;
+          gesture.moved=true;view.showTools=false;
+          if(Math.abs(dy)>Math.abs(dx)*1.2){
+            gesture.kind='scan';view.look(dx,dy);ready();break;
+          }
+          ready();
+        }
+        view.aimAngle(game.angle+dx*(Math.abs(dx)<3?.00038:.00165)/view.zoom);break;
     }
     gesture.x=x;gesture.y=y;schedule();
   };
@@ -579,23 +785,18 @@ function listen(){
   $('pad').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);choosePoint(e);};
   $('pad').onpointermove=e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))choosePoint(e);};
   $('center').onclick=()=>spin(0,0);
-  $('power').oninput=()=>{
-    options.power=Number($('power').value);
-    $('power').style.setProperty('--value',options.power+'%');
-    $('percent').textContent=options.power+'%';schedule();
-  };
-  $('stance').onclick=()=>camera(view.mode==='cue'?'free':'cue');
+  $('stance').onclick=()=>view.station&&!busy()?walk():camera(view.mode==='cue'?'free':'cue');
   $('auto').onclick=()=>{
     auto=!auto;
     try{localStorage.setItem('cuecraft-auto',auto?'on':'off');}catch{}
     checkCamera();
   };
   $('watch').onclick=()=>filmed(game.report);
-  $('shoot').onclick=()=>shoot();
   $('undo').onclick=undo;
   $('reset').onclick=reset;
   for(const mode of Object.keys(games))$(mode).onclick=()=>change(mode);
   $('assist').onclick=()=>{
+    if(game.drill?.solo){command('toggleGuide');return;}
     preference=!preference;ready();schedule();
   };
   $('help').onclick=()=>{
@@ -615,37 +816,66 @@ function listen(){
     icon('fullscreen',document.fullscreenElement?'contract':'expand');
     $('fullscreen').title=document.fullscreenElement?'退出全屏 (F)':'全屏 (F)';
   };
-  for(const id of ['instructions','club'])$(id).addEventListener('close',queueCPU);
+  for(const id of ['instructions','club'])$(id).addEventListener('close',()=>{queueCPU();schedule();});
   document.addEventListener('keydown',e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||modal())return;
+    if(e.altKey||e.metaKey||e.ctrlKey||modal()||arranging)return;
     if(cinema.movie){
       if(e.key==='Escape')cinema.close();
       if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('pause').click();}
       return;
     }
     if(hand){if(e.key==='Escape')cancelStroke();return;}
+    if(tips.job||view.entry&&e.key!=='Escape')return;
+    if(view.walk){
+      if(e.code==='KeyW'||e.key==='Escape')$('walkBack').click();
+      else if(e.code==='KeyV')camera('cue');
+      else if(e.code==='KeyQ'&&!e.repeat)chalk();
+      else if(e.code==='KeyC'&&!e.repeat)$('walkEyes').click();
+      else if(['ArrowLeft','ArrowRight','KeyA','KeyD'].includes(e.code)){
+        e.preventDefault();
+        if(!e.repeat){stepKey=e.code;view.holdStep(['ArrowLeft','KeyA'].includes(e.code)?1:-1);ready();schedule();}
+      }
+      return;
+    }
+    if(view.detail){
+      if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();
+      if(e.key==='Escape'||(e.code==='KeyJ'&&!e.repeat))inspect(null);
+      if(e.code==='ArrowLeft'||e.code==='ArrowRight')inspect(e.code==='ArrowRight'?1:-1);
+      if(e.code==='KeyF'&&!e.repeat)$('fullscreen').click();
+      return;
+    }
+    if(view.scanning&&e.key==='Escape'){centerLook();return;}
+    if(e.code==='KeyJ'&&!e.repeat){inspect(0);return;}
     if(e.key==='Escape'){closePanels();camera('free');return;}
-    if(e.code==='Space'){e.preventDefault();if(!e.repeat&&!manualMode)shoot();return;}
-    if(view.fixed&&e.code.startsWith('Arrow')){
+    if(e.code==='KeyI'&&!e.repeat){$('restoreHud').click();return;}
+    if(e.code==='Space'){e.preventDefault();return;}
+    if(e.code==='KeyW'&&!e.repeat){walk();return;}
+    if((view.fixed||view.scanning||view.mode==='cue'&&['ArrowUp','ArrowDown'].includes(e.code))&&e.code.startsWith('Arrow')){
+      if(!view.fixed&&!view.scanning){view.startScan();ready();}
       e.preventDefault();
       view.look(({ArrowLeft:25,ArrowRight:-25})[e.code]||0,({ArrowUp:22,ArrowDown:-22})[e.code]||0);
       schedule();return;
     }
-    if(e.target===$('power')&&e.code.startsWith('Arrow'))return;
     if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
-      e.preventDefault();if(!locked()){game.angle+=(e.code==='ArrowRight'?1:-1)*(e.shiftKey?.00032:.0016);schedule();}
+      e.preventDefault();if(!locked()){view.aimAngle(game.angle+(e.code==='ArrowRight'?1:-1)*(e.shiftKey?.00032:.0016));schedule();}
       return;
     }
     if(e.repeat)return;
-    const action={KeyM:'method',KeyB:'watch',KeyV:'stance',KeyF:'fullscreen',KeyH:'help',KeyZ:'undo',KeyG:'assist',KeyR:'reset',KeyA:'analysis'}[e.code];
+    const action={KeyQ:'chalk',KeyB:'watch',KeyV:'stance',KeyF:'fullscreen',KeyH:'help',KeyZ:'undo',KeyG:'assist',KeyR:'reset',KeyA:'analysis'}[e.code];
     if(action&&!$(action).hidden)$(action).click();
     if(e.code==='KeyC')camera({free:'top',top:'cue',cue:'free'}[view.mode]);
   });
 }
 try{
   club=new Club(()=>game,command,announcer);
-  view=new View(canvas);view.cueIndex=club.cueIndex;
+  view=new View(canvas);view.cueIndex=club.cueIndex;tips.automatic=club.autoChalk;
   cinema=new Cinema(view,schedule,effect,restore);change(lastTable());listen();
+  try{
+    const room=localStorage.getItem('cuecraft-room');
+    if(room!=='club'){view.setRoom(true,room==='loft'&&!arranging);checkCamera();}
+  }catch{}
+  view.playerLed=true;
+  if(!game.drill&&!cpu(game)&&game.match?.winner==null)walk();
 }catch(error){
   loadingScreen?.remove();
   $('error').hidden=false;

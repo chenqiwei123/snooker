@@ -1,9 +1,10 @@
 import {pool,player,groups,targetName,needCall,pocketName,over,label,cpu,defaults} from './rules.js';
 import {demonstration,describe} from './replay.js';
 import {title,task,lessons,reportCard,examLength} from './drills.js';
+import {patterns,restorePlan,soloGuide,remaining,validLayout} from './solo.js';
 import {guide} from './game.js';
 import {cues,cueId} from './cues.js';
-import {packs,lines} from './voicepack.js';
+import {packs,lines,phrase} from './voicepack.js';
 import {play,enable,compatible,setCompatible} from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -25,16 +26,23 @@ function records(){
 }
 const date=()=>new Date().toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'});
 export function lastTable(){return read('current','snooker')==='eight'?'eight':'snooker';}
+export function savedBoard(g){
+  const points=read('practice-'+g.bed.mode,null);
+  return validLayout(g,points)?points:null;
+}
+export function saveBoard(g,points){write('practice-'+g.bed.mode,points);}
 export function selected(mode){write('current',mode);}
 export function save(g){
   const {match,drill,balls,angle,shots,report}=g;
-  write(g.bed.mode,{match,drill,balls,angle,shots,report});
+  write(g.bed.mode,{match,drill,balls,angle,shots,report,manualStroke:true});
 }
 export function load(g){
   const state=read(g.bed.mode,null);
   if(state&&state.balls?.length===g.balls.length&&state.balls.every(b=>Number.isFinite(b.x+b.z))){
     const {balls,angle,shots,report,match,drill}=state;
     Object.assign(g,{balls,angle,shots,report,match,drill});
+    if(!state.manualStroke&&g.drill?.solo)g.drill.coaching=false;
+    restorePlan(g);
   }
 }
 export function archive(g){
@@ -46,7 +54,7 @@ export function archive(g){
       frames:m.frames,stats:m.stats,runs:m.runs,log:m.log.slice(-150).map(({report,...entry})=>entry),finished:over(m)});
     book.frames.length=Math.min(60,book.frames.length);
   }
-  if(d?.done&&!d.recorded){
+  if(d?.done&&!d.solo&&!d.recorded){
     d.recorded=true;
     if(d.exam&&d.results.length===examLength){
       book.tests.unshift({date:date(),mode:table(g),...reportCard(d.results),results:d.results});
@@ -81,6 +89,11 @@ function bar(g){
     body=btn('details',seat(0)+'<span class="versus">'+detail+'<small>'+sub+'</small></span>'+seat(1),'scoreButton');
     if(m.winner==null&&!cpu(g)&&needCall(g))body+=btn('call',m.call<0?'指定袋口':pocketName(m.call)+'袋','hot');
     if(m.winner!=null)body+=btn('nextFrame',over(m)?'再赛一场':'下一局','hot');
+  }else if(d?.solo){
+    const s=d.solution;
+    const status=d.done?'最高连进 '+d.best+' 颗':d.coaching&&s?label(g,s.i)+'进'+pocketName(s.p)+'袋 · '+s.power+'%':'余 '+remaining(g).length+' 颗';
+    body=btn('coach','<span>'+d.name+' · 连进 '+d.run+'<small>'+status+'</small></span>','courseName')+
+      btn('coach',icon('tutor')+' 教练','hot')+(d.before?btn('againShot','重打','outline'):'');
   }else if(d){
     const head=d.exam?(d.index+1)+' / 8　':'';
     const status=d.done?(d.result.success?'挑战成功':d.result.scratch?'母球落袋':'未达成'):d.order?'目标 · '+label(g,d.target):'进'+pocketName(d.p)+'袋'+(d.zone?' · 白球入圈':'');
@@ -114,13 +127,13 @@ function playPage(g,c){
 }
 function rules(g,m){
   return pool(g)?
-    '<p>开球后保持开放。开球进黑 8 时将其复位。开球后，首次合法打进与首碰球同组的球即可定组。分组前不可先碰黑 8。</p>'+
+    '<p>开球后保持开放。开球进黑 8 时将其复位。开球后，首次合法打进与首碰球同组的球即可定组。开球可先碰任意目标球，此后分组前不可先碰黑 8。</p>'+
     '<p>'+(m.strict?'开球无进球需至少四颗目标球碰库。之后每杆碰到目标球后，必须有球进袋或碰库。':'本场免除开球及常规击球的碰库要求。')+
-    '首碰错误、空杆或白球落袋会换人，对手获自由球。开球犯规后白球限开球线后。</p>'+
+    '常规犯规后可全台摆球。开球白球落袋后可在线后摆球，开球不足四球碰库且无进球时可选重开。</p>'+
     '<p>清完本组球后，须另起一杆打黑 8。提前进黑或进黑同时犯规判负。'+(m.called?'打黑 8 前点击“指定袋口”，进错袋判负。':'黑 8 可进任意袋。')+'记分牌显示本组已落袋的球数，胜负看黑 8 和局数。</p>':
     '<p>每颗红球 1 分。进红后选一颗彩球，默认以首碰彩球为准。合法打进后彩球复位，继续打红球。最后一颗红球入袋后仍可打一次彩球。</p>'+
     '<p>清彩按黄 2、绿 3、棕 4、蓝 5、粉 6、黑 7 的顺序。空杆、首碰错误、误入非目标球或白球落袋，按涉及球值罚给对手 4 至 7 分。白球落袋后回 D 区。</p>'+
-    '<p>仅剩黑球时，进球或犯规即结算。平分则重置黑球，换手从 D 区决胜。休闲赛省略自由球、无意识救球重打和裁判申诉。</p>';
+    '<p>仅剩黑球时，进球或犯规即结算。平分则重置黑球，换手从 D 区决胜。母球落袋后可在 D 区摆球。犯规后被障碍球遮挡时可指定自由球。可让犯规方按现有球位继续打。无意识救球复位和申诉未模拟。</p>';
 }
 function picture(g,k){
   const z=k===4?6:39;
@@ -129,7 +142,7 @@ function picture(g,k){
   const balls=k===8?'<circle cx="65" cy="13" r="3" fill="#ecad26"/><circle cx="75" cy="32" r="3" fill="#161414"/>':'';
   return '<svg class="mini" viewBox="0 0 96 46" aria-hidden="true"><rect x="1" y="1" width="94" height="44" rx="6" fill="'+bg+'" stroke="#966b43" stroke-width="2"/>'+
     [4,48,92].map(x=>[4,42].map(y=>'<circle cx="'+x+'" cy="'+y+'" r="3.4" fill="#0a1210"/>').join('')).join('')+
-    '<path stroke="#ffffff90" stroke-dasharray="3 2" d="M '+(k===1?11:33)+' '+[5,4,22,36,22,6,6,6,20][k]+' L'+x+' '+cy+' L92 '+z+'"/>'+
+    '<path stroke="#ffffff90" d="M '+(k===1?11:33)+' '+[5,4,22,36,22,6,6,6,20][k]+' L'+x+' '+cy+' L92 '+z+'"/>'+
     '<circle cx="'+(k===1?11:33)+'" cy="'+[5,4,22,36,22,6,6,6,20][k]+'" r="3.3" fill="#fff"/><circle cx="'+x+'" cy="'+cy+'" r="3.2" fill="'+(pool(g)?'#ffc349':'#ff4146')+'"/>'+balls+
     (k>=5&&k<=7?'<circle cx="'+[69,83,50][k-5]+'" cy="'+[22,33,14][k-5]+'" r="5" stroke="#f6dd7d"/>':'')+'</svg>';
 }
@@ -144,7 +157,13 @@ function master(g,i){
 }
 function train(g){
   const book=records();
-  return '<h2>高手杆法</h2><p>先看慢动作，再点“我来练”复现球形。只看示范不会替换当前球局。</p>'+lessons.slice(9).map((_,k)=>master(g,k+9)).join('')+'<h3>经典球形</h3><p>'+table(g)+' · 选一组开始训练。金环标记目标袋或白球落点，助教示范不计成绩。</p><div class="lessonGrid">'+
+  const solo=(g.match&&g.match.winner==null)||(g.drill?.exam&&!g.drill.done)?'':'<h2>单人练球</h2><p>自由选球，连续进球挑战一杆清台。金环为本杆目标，青环为下一颗，金圈为白球落点。</p>'+
+    btn('editBoard','自由摆球','primary')+btn('importBoard','导入比赛球形图片','demo')+(savedBoard(g)?btn('loadBoard','我的球形','quiet'):'')+
+    '<div class="lessonGrid">'+patterns.map(([name,note,points],i)=>{
+      const balls=points.map(([x,z])=>'<circle cx="'+(48+43*x)+'" cy="'+(23+20*z)+'" r="2.1" fill="#ffcc72"/>').join('');
+      return btn('pattern'+i,'<svg class="mini" viewBox="0 0 96 46" aria-hidden="true"><rect width="96" height="46" rx="6" fill="'+(pool(g)?'#185879':'#0e6949')+'"/>'+balls+'<circle cx="32" cy="35" r="2.3" fill="#fff"/></svg><strong>'+name+'</strong><small>'+note+'</small>','lesson');
+    }).join('')+'</div>';
+  return solo+'<h2>高手杆法</h2><p>先看慢动作，再点“我来练”复现球形。只看示范不会替换当前球局。</p>'+lessons.slice(9).map((_,k)=>master(g,k+9)).join('')+'<h3>经典球形</h3><p>'+table(g)+' · 选一组开始训练。金环标记目标袋或白球落点，助教示范不计成绩。</p><div class="lessonGrid">'+
     lessons.slice(0,9).map((l,i)=>{
       const b=book.drills[g.bed.mode+i];
       return btn('drill'+i,picture(g,i)+'<strong>'+title(g,i)+'</strong><small>'+l[1]+(b?' · '+b.good+'/'+b.tries:'')+'</small>','lesson');
@@ -206,20 +225,32 @@ function route(g,r){
 function coach(g,event=g.match?.log.at(-1),club){
   const {enabled:voice,voices}=club.announcer;
   const d=g.drill,r=event?.report||g.report,m=g.match;
-  let content='<h2>'+ (d?title(g,d.index):'助教复盘')+'</h2>';
+  let content='<h2>'+ (d?.solo?d.name+' · 随台教练':d?title(g,d.index):'助教复盘')+'</h2>';
+  if(d?.solo){
+    content+='<div class="coachNote">'+soloGuide(g).join('<br>')+'</div>';
+    if(!d.done&&d.info)content+='<p>上杆 · '+d.info+'</p>';
+    if(d.solution){
+      content+=btn('showShot','慢动作示范','demo')+btn('hint','参考瞄准','primary');
+      if(voices.coach==='device')content+=btn('talkShot','听本杆讲解','quiet');
+    }
+    if(!d.done)content+=btn('toggleGuide',d.coaching?'关闭提示线':'开启提示线','quiet');
+    if(d.before)content+=btn('againShot','重打上一杆','quiet');
+    content+=btn('retry','重摆原形','quiet')+btn('editBoard','调整摆球','quiet');
+  }
   content+='<div class="option"><label>我的球杆</label><div>'+cues.map((cue,i)=>
     '<button data-act="stick'+i+'" aria-pressed="'+(i===club.cueIndex)+'">'+cue.name+'</button>').join('')+
-    '</div></div><small id="cueHint">'+cues[club.cueIndex].label+' · 换杆不改变击球物理</small>';
+    '</div></div><small id="cueHint">'+cues[club.cueIndex].label+' · 每支球杆单独记录粉量</small>';
+  content+='<div class="option voiceRow"><label>自动擦巧粉</label><div>'+btn('autoChalk',club.autoChalk?'已开启':'手动 · 默认')+'</div></div>';
   content+='<div class="option voiceRow"><label>球声试听</label><div>'+
     ['标准音效','兼容音效'].map((name,i)=>'<button data-act="effects'+i+'" aria-pressed="'+(compatible()===!!i)+'">'+name+'</button>').join('')+
     '</div></div><small id="audioHint" role="status">听不到球声？点“兼容音效”试试。</small>';
-  content+='<div class="option voiceRow"><label>中文报分</label><div>'+btn('toggleVoice',voice?'已开启':'已关闭')+btn('listenVoice','试听裁判')+'</div></div><small id="voiceHint"></small>';
+  content+='<div class="option voiceRow"><label>裁判播报</label><div>'+btn('toggleVoice',voice?'已开启':'已关闭')+btn('listenVoice','试听裁判')+'</div></div><small id="voiceHint"></small>';
   for(const [role,title] of [['ref','裁判'],['coach','助教']]){
     content+='<div class="option voiceRow"><label>'+title+'语音</label><div>'+
       Object.entries({device:'设备',...packs}).map(([id,name])=>'<button data-act="pack-'+role+'-'+id+'" aria-pressed="'+(id===voices[role])+'">'+name+'</button>').join('')+'</div></div>';
   }
   if(r?.start)content+=btn('film'+(event?.shot??''),icon('history')+' 回放'+(event?'第 '+event.shot+' 杆':'上一杆')+' · '+describe(r),'demo');
-  if(d){
+  if(d&&!d.solo){
     content+='<p>'+task(g)+'</p>';
     if(!d.exam||d.done)content+='<div class="coachNote">'+lessons[d.index][2]+'</div>';
     if(!d.exam&&d.solution)content+=btn('demo'+d.index,'慢动作示范 · '+title(g,d.index),'demo');
@@ -228,7 +259,7 @@ function coach(g,event=g.match?.log.at(-1),club){
     if(d.done)content+=btn('next',d.exam?(d.index===7?'查看成绩单':'下一题'):'下一组','primary')+(!d.exam?btn('retry','再练一次','quiet'):'');
     else if(!d.exam&&d.solution){
       const s=d.solution;
-      content+='<p>'+describe(s)+'。示范会帮你调整瞄准、力度和击点，由你出杆。</p>'+btn('hint','查看示范瞄准','primary');
+      content+='<p>'+describe(s)+'。示范会调整瞄准和击点，按参考力度自行运杆。</p>'+btn('hint','查看示范瞄准','primary');
     }
   }
   if(m)content+='<p>裁判提示 · '+(m.winner==null?player(m)+'击球，目标为'+targetName(g)+'。'+handText(g):m.reason)+'</p>';
@@ -238,6 +269,7 @@ function coach(g,event=g.match?.log.at(-1),club){
     content+='<h3>'+(event?'第 '+event.shot+' 杆 · '+player(m,event.turn):'上一杆')+' · '+hit+'</h3>'+route(g,r)+'<div class="rowChips">'+chip('出杆力度',r.power+'%')+chip('切球角度',deg)+chip('正向碰速',r.impact.toFixed(2)+' m/s')+'</div>'+
       '<p>白球初速 '+r.v.toFixed(2)+' m/s，走过 '+r.distance.toFixed(2)+' m。共 '+r.contacts+' 次明显球碰球，'+r.rails.length+' 次碰库，'+
       (r.pots.length?r.pots.map(e=>label(g,e.i)+'进'+pocketName(e.p)+'袋').join('、'):'没有进球')+'。</p>';
+    if(r.tip)content+='<p>皮头覆粉 '+Math.round(r.tip.level*100)+'% · '+(r.tip.slip>.04?'偏杆呲杆，旋转减弱。方向偏差 '+(Math.abs(r.tip.deflection||0)*180/Math.PI).toFixed(1)+'°，实际力度 '+r.power+'%。擦粉后再试，或把击点移向球心。':'接触稳定。')+'</p>';
     if(r.stroke){
       const cm=Math.round(18.4*r.stroke.draw*(1.3-.3*r.stroke.draw));
       const pace=r.stroke.speed<1.75?'轻送':r.stroke.speed<3.6?'平送':'快送';
@@ -254,13 +286,14 @@ function coach(g,event=g.match?.log.at(-1),club){
     const hit=guide(g.bed,g.balls,g.angle).hit;
     content+='<p>当前方向预计先碰'+(hit?label(g,g.balls.indexOf(hit)):'库边或袋口')+'。完成一杆后，这里会记录角度、速度、走位和进袋情况。</p>';
   }
-  return content+'<h3>听一听碰撞的区别</h3><div class="audition">'+btn('tip','出杆')+btn('light','轻碰')+btn('heavy','正撞')+btn('thin','薄切')+btn('cushion','碰库')+btn('sink','落袋')+'</div>'+
-    '<p class="subtext">正向碰速指两球沿连心线靠近的速度。同样出杆力度下，切得越薄，分给目标球的速度通常越少。音效根据碰速、切角、球型和观察位置混合。报分使用设备的中文语音。</p>';
+  return content+'<h3>听一听碰撞的区别</h3><div class="audition">'+btn('tip','出杆')+btn('light','轻碰')+btn('heavy','正撞')+btn('thin','薄切')+btn('softCushion','轻碰库')+btn('cushion','重碰库')+btn('sink','落袋')+'</div>'+
+    '<p class="subtext">正向碰速指两球沿连心线靠近的速度。同样出杆力度下，切得越薄，分给目标球的速度通常越少。音效根据碰速、切角、球型和观察位置混合。可选择设备中文语音或离线短句播报。</p>';
 }
 export class Club {
   constructor(current,action,announcer){
     this.announcer=announcer;
     this.cueIndex=cueId(read('cue',0));
+    this.autoChalk=read('autoChalk',false)===true;
     this.current=current;this.action=action;
     $('tabs').innerHTML=Object.entries(tabNames).map(([k,t])=>'<button data-page="'+k+'">'+t+'</button>').join('');
     document.addEventListener('click',e=>{
@@ -291,7 +324,10 @@ export class Club {
   close(){ $('club').close(); }
   open(page,keep=false){
     const g=this.current(),m=g.match;
-    if(!this.config||(!keep&&page==='play'))this.config={...defaults,...read('settings'+g.bed.mode,{})};
+    if(!this.config||(!keep&&page==='play')){
+      const settings=read('settings'+g.bed.mode,{});
+      this.config={...defaults,...settings,guide:!!(settings.manualStroke&&settings.guide)};
+    }
     const pages={play:()=>playPage(g,this.config),train:()=>train(g),scores,coach:()=>coach(g,undefined,this),exam:()=>exam(g),
       details:()=>details(g),card:()=>card(g,reportCard(g.drill.results)),
       call:()=>'<h2>指定黑 8 袋口</h2><p>以默认全桌视角为准，选中的袋口会亮起金环。</p><div class="pockets">'+(innerHeight>innerWidth*1.38?[2,1,3,0,5,4]:[1,0,4,2,3,5]).map(i=>btn('bag'+i,pocketName(i)+'袋')).join('')+'</div>',
@@ -308,8 +344,19 @@ export class Club {
   }
   click(a){
     const g=this.current();
+    if(a==='talkShot'&&g.drill?.solo){
+      this.action('soundOn');this.announcer.set(true);
+      const script=soloGuide(g).join('。').replaceAll('°','度').replaceAll(' mm','毫米').replaceAll(' cm','厘米').replace(/(\d+)%/g,'力度百分之$1');
+      this.announcer.speak(script);return;
+    }
     if(a==='menu')return this.open(g.match?'details':'train');
     if(a.startsWith('review'))return this.show(coach(g,g.match.log.find(e=>e.shot===+a.slice(6)),this),'coach');
+    if(a==='autoChalk'){
+      this.autoChalk=!this.autoChalk;write('autoChalk',this.autoChalk);
+      this.action('autoChalk',this.autoChalk);
+      document.querySelector('[data-act="autoChalk"]').textContent=this.autoChalk?'已开启':'手动 · 默认';
+      return;
+    }
     if(a.startsWith('stick')){
       this.cueIndex=cueId(+a.slice(5));
       write('cue',this.cueIndex);this.action('cueChange',this.cueIndex);
@@ -325,7 +372,7 @@ export class Club {
       this.action('soundOn');this.announcer.set(true);
       document.querySelector('[data-act="toggleVoice"]').textContent='已开启';
       const key=role==='ref'?'break':'zone',status=$('voiceHint');
-      status.textContent='试听 · '+lines[key];
+      status.textContent='试听 · '+phrase(id,key);
       this.announcer.call(role,key,lines[key],true,t=>status.textContent=t);return;
     }
     if(['details','coach','call','resign'].includes(a))return this.open(a);
@@ -355,17 +402,17 @@ export class Club {
       this.action('soundOn');
       this.announcer.set(true);
       document.querySelector('[data-act="toggleVoice"]').textContent='已开启';
-      $('voiceHint').textContent='试听 · '+lines.p4;
+      $('voiceHint').textContent='试听 · '+phrase(this.announcer.voices.ref,'p4');
       const status=$('voiceHint');
       this.announcer.call('ref','p4',lines.p4,true,t=>{status.textContent=t;});return;
     }
-    if(['light','heavy','thin','cushion','tip','sink'].includes(a)){
+    if(['light','heavy','thin','softCushion','cushion','tip','sink'].includes(a)){
       this.action('soundOn');
       enable();
-      const [n,t]=({tip:[3,0],sink:[1.8,0],light:[.32,0],heavy:[3.2,0],thin:[.62,3.14],cushion:[2.8,0]})[a];
-      play(({tip:'cue',sink:'pocket',cushion:'rail'})[a]||'ball',n,0,t,0,0,pool(g));return;
+      const [n,t]=({tip:[3,0],sink:[1.8,0],light:[.32,0],heavy:[3.2,0],thin:[.62,3.14],softCushion:[.55,0],cushion:[3.5,0]})[a];
+      play(({tip:'cue',sink:'pocket',softCushion:'rail',cushion:'rail'})[a]||'ball',n,0,t,0,0,pool(g));return;
     }
-    if(a==='begin')write('settings'+g.bed.mode,this.config);
+    if(a==='begin')write('settings'+g.bed.mode,{...this.config,manualStroke:true});
     if(a==='next'&&g.drill.exam&&g.drill.index===7)return this.open('card');
     this.close();
     if(a!=='close')this.action(a,this.config);

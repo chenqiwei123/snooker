@@ -1,5 +1,5 @@
 import {pool,over,groups} from './rules.js';
-import {lines,voicePath,packs} from './voicepack.js';
+import {lines,voicePath,packs,phrase} from './voicepack.js';
 
 const seat=(m,t=m.turn)=>m.kind==='cpu'?(t?'电脑':'你'):t?'二号选手':'一号选手';
 const win=m=>seat(m,m.winner)+(over(m)?'赢得比赛':'赢得本局');
@@ -28,6 +28,7 @@ export function feedback(g){
   const r=g.report,d=g.drill;
   if(r.pots.some(e=>!e.i))return '母球落袋。';
   if(d){
+    if(d.solo)return d.info;
     if(d.result?.success)return d.zone?'进球，走位到位。':'挑战成功。';
     if(d.result?.pot&&d.result.hit&&d.zone)return '球进了，母球没有停在圈内。';
     if(!d.done)return '已连进'+d.stage+'球。';
@@ -78,10 +79,11 @@ export class Announcer{
     this.stop();
     const pack=this.voices[role];
     if(!this.enabled||pack==='off')return;
-    if(pack==='device'||!key)return this.speak(text,preview,display);
+    const en=pack==='en'||pack==='ef';
+    if(pack==='device'||!key)return en?undefined:this.speak(text,preview,display);
     const fallback=()=>{
       this.clip=this.current=null;
-      this.speak(text||lines[key],preview,display);
+      this.speak(en?phrase(pack,key):text||lines[key],preview,display,en);
     };
     try{
       this.library??=JSON.parse(document.getElementById('voices').textContent);
@@ -95,18 +97,18 @@ export class Announcer{
       sound.play().catch(sound.onerror);
     }catch{fallback();}
   }
-  speak(text,preview=false,display=()=>{}){
+  speak(text,preview=false,display=()=>{},en=false){
     this.stop();
     if(!text||!this.enabled)return;
     const fail=()=>{if(!this.warned||preview)this.unavailable();this.warned=true;};
     this.resume();
     if(!this.synth||!globalThis.SpeechSynthesisUtterance)return fail();
     let voices=[],line;
-    try{voices=this.synth.getVoices().filter(v=>/^zh([-_](CN|Hans|SG|TW)|$)/i.test(v.lang));}catch{}
+    try{voices=this.synth.getVoices().filter(v=>en?/^en/i.test(v.lang):/^zh([-_](CN|Hans|SG|TW)|$)/i.test(v.lang));}catch{}
     const priority=v=>(/^zh[-_](CN|Hans)/i.test(v.lang)?4:0)+(v.localService?2:0)+(v.default?1:0);
     const voice=voices.sort((a,b)=>priority(b)-priority(a))[0];
     try{line=new SpeechSynthesisUtterance(text);}catch{return fail();}
-    line.lang=voice?.lang||'zh-CN';
+    line.lang=voice?.lang||(en?'en-GB':'zh-CN');
     if(voice)line.voice=voice;
     line.rate=1.02;line.pitch=.96;line.volume=.84;
     this.current=line;
