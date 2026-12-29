@@ -23,7 +23,7 @@ export class CanvasTable extends TableCamera {
   present(){}
   draw({power,spin,assist,stroke,placing,waiting,movie,returning}){
     const c=this.ctx,g=movie?.game||this.game,pose=this.fixed||shaft(g,spin);
-    this.frame(pose);
+    this.frame(pose,undefined,movie?.closeup);
     const {r,L,W,hole,pockets,baulk}=g.bed,w=this.width,h=this.height;
     const M=this.matrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
     const project=(x,z,y=0)=>new Vector4(x,y,z,1).applyMatrix4(M);
@@ -87,6 +87,11 @@ export class CanvasTable extends TableCamera {
     }
     if(movie||suggested){
       const preview=movie?g.report:suggested;
+      movie?.plane?.forEach((ps,i)=>{
+        if(ps.length>1)path(ps.map(([x,z])=>[x/1000,z/1000,.003]),i===1?'#ffce64':'#68ffdb',2);
+      });
+      if(movie?.reference)path(movie.reference.map(([x,z])=>[x/1000,z/1000,.0014]),'#ff826f',2.5);
+      if(movie?.stop)ring(movie.stop[0]/1000,movie.stop[1]/1000,r*1.1,'#ff917c',2);
       [preview.path,preview.target,movie?.extra||[]].forEach((ps,i)=>{
         if(ps.length>1)path(ps.map(([x,z])=>[x/1000,z/1000,.002]),['#fffbe8','#ffcb54','#70ffff'][i],2);
       });

@@ -219,14 +219,35 @@ export class Session {
   }
   replay(demo=false){
     if(this.locked||this.g.drill?.exam&&!this.g.drill.done)return;
-    const r=demo?(this.g.drill.solo?previewShot(this.g):demonstration(this.mode,this.g.drill.index)):this.g.report;
-    if(!r)return;
+    const r=demo?(this.g.drill.solo?previewShot(this.g):demonstration(this.mode,this.g.drill.index,this.g)):this.g.report;
+    if(!r?.start||this.movie)return;
     this.audio.silence?.();
+    this.restoreReplay=this.view.saveView();
     this.movie=new Replay(r);this.panel='';this.placing=false;
-    this.view.preset('top');this.resetInput();
+    this.view.preset('top');this.resetInput();this.resetMovieBalls();
+  }
+  resetMovieBalls(){
+    const poses=this.movie.source.rotations;
+    this.view.active?.balls?.forEach(({ball,orientation},i)=>{
+      if(poses?.[i])ball.quaternion.fromArray(poses[i]);
+      else ball.quaternion.copy(orientation);
+    });
+  }
+  selectTrial(i){
+    const pinned=this.movie.atContact;
+    if(this.movie.select(i)){
+      this.resetMovieBalls();
+      if(pinned&&this.movie.source.firstTime){
+        this.movie.playing=false;this.seekMovie(this.movie.source.firstTime);
+      }
+    }
+  }
+  seekMovie(time){
+    this.movie.seek(time,null,(game,t)=>this.view.roll(t,game),()=>this.resetMovieBalls());
   }
   exitReplay(){
-    this.movie=null; this.botTime=Date.now()+1100;this.view.preset('cue');
+    this.movie=null;this.botTime=Date.now()+1100;
+    this.restoreReplay?.();this.restoreReplay=null;
   }
   fire(input=null,bot=false,now=Date.now()){
     if(!bot&&(!input||!(input.draw>0&&input.speed>0)))return;
@@ -338,6 +359,7 @@ export class Session {
         if(v.mode==='cue')v.lock(this.spin,now);
         if(input)this.tips.apply(g,this.cueIndex,this.power,this.spin);
         else g.strike(this.power,this.spin.x,this.spin.y);
+        if(v.active?.balls)g.report.rotations=v.active.balls.map(o=>o.ball.quaternion.toArray());
         if(input)g.report.stroke={draw:input.draw,speed:input.speed};
         if(!bot&&this.power>22)this.api.vibrateShort?.({type:this.power>70?'heavy':this.power>45?'medium':'light',fail(){}});
         this.elapsed=0;dt=0;

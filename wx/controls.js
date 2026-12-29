@@ -84,7 +84,7 @@ export function bindTouches(s,hud,wake){
     if(!target&&v.visit){
       s.drag={type:'face',last:x,py:y};v.lookHere(x,y);wake();return;
     }
-    if(!target&&s.panel)return;
+    if(!target&&(s.panel||s.movie))return;
     const type=target?.type||(s.orbit||v.walk||v.detail?'orbit':v.fixed||v.scanning?'look':s.placing?'put':'aim');
     const d=s.drag={...target,type,x0:x,y0:y,last:x,py:y};
     if(d.step){v.holdStep(d.step);wake();return;}

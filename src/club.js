@@ -1,6 +1,6 @@
 import {pool,player,groups,targetName,needCall,pocketName,over,label,cpu,defaults} from './rules.js';
-import {demonstration,describe} from './replay.js';
-import {title,task,lessons,reportCard,examLength} from './drills.js';
+import {demonstration,describe,impactText} from './replay.js';
+import {title,task,lessons,reportCard,examLength,clearanceTip} from './drills.js';
 import {patterns,restorePlan,soloGuide,remaining,validLayout} from './solo.js';
 import {guide} from './game.js';
 import {cues,cueId} from './cues.js';
@@ -249,10 +249,11 @@ function coach(g,event=g.match?.log.at(-1),club){
     content+='<div class="option voiceRow"><label>'+title+'语音</label><div>'+
       Object.entries({device:'设备',...packs}).map(([id,name])=>'<button data-act="pack-'+role+'-'+id+'" aria-pressed="'+(id===voices[role])+'">'+name+'</button>').join('')+'</div></div>';
   }
-  if(r?.start)content+=btn('film'+(event?.shot??''),icon('history')+' 回放'+(event?'第 '+event.shot+' 杆':'上一杆')+' · '+describe(r),'demo');
+  if(r?.start&&(!d?.exam||d.done))content+=btn('film'+(event?.shot??''),icon('history')+' 回放'+(event?'第 '+event.shot+' 杆':'上一杆')+' · '+describe(r),'demo');
   if(d&&!d.solo){
     content+='<p>'+task(g)+'</p>';
     if(!d.exam||d.done)content+='<div class="coachNote">'+lessons[d.index][2]+'</div>';
+    if(d.order&&!d.done)content+='<p>'+clearanceTip(g)+'</p>';
     if(!d.exam&&d.solution)content+=btn('demo'+d.index,'慢动作示范 · '+title(g,d.index),'demo');
     if(d.done)content+='<p>'+d.info+'</p>';
     if(d.exam&&!d.done)return content+'<p>本题独立完成，出杆后可以查看反馈。</p>'+btn('close','返回测评','primary');
@@ -264,8 +265,8 @@ function coach(g,event=g.match?.log.at(-1),club){
   }
   if(m)content+='<p>裁判提示 · '+(m.winner==null?player(m)+'击球，目标为'+targetName(g)+'。'+handText(g):m.reason)+'</p>';
   if(r){
-    const hit=r.first?label(g,r.first):'空杆';
-    const deg=r.cut==null?'—':r.cut.toFixed(1)+'°';
+    const hit=r.together?'同时首碰 '+r.together.map(i=>label(g,i)).join('、'):r.first?label(g,r.first):'空杆';
+    const deg=r.together||r.cut==null?'—':r.cut.toFixed(1)+'°';
     content+='<h3>'+(event?'第 '+event.shot+' 杆 · '+player(m,event.turn):'上一杆')+' · '+hit+'</h3>'+route(g,r)+'<div class="rowChips">'+chip('出杆力度',r.power+'%')+chip('切球角度',deg)+chip('正向碰速',r.impact.toFixed(2)+' m/s')+'</div>'+
       '<p>白球初速 '+r.v.toFixed(2)+' m/s，走过 '+r.distance.toFixed(2)+' m。共 '+r.contacts+' 次明显球碰球，'+r.rails.length+' 次碰库，'+
       (r.pots.length?r.pots.map(e=>label(g,e.i)+'进'+pocketName(e.p)+'袋').join('、'):'没有进球')+'。</p>';
@@ -278,10 +279,12 @@ function coach(g,event=g.match?.log.at(-1),club){
     }
     const advice=!r.first?'空杆。先看实际瞄准线是否碰到目标球，再确认力度够不够。':
       r.pots.some(e=>!e.i)?'白球落袋。下次先看分离线会不会指向袋口，再调整高低杆和力度。':
+      r.together?(pool(g)?'这杆同时碰到两颗球，无法区分先后时按合法球优先。':'检查两球是否都是当前可击打的红球，或分别是指定自由球和目标球。'):
+      !r.rails.some(e=>!e.i&&!e.after)&&r.top<-.09&&r.rollRatio>.085?'虽然击点偏低，首碰时白球已经转为前旋。试着缩短球距，观察击点相同时能不能保留后旋。':
       r.cut>42?'这杆切得较薄，白球保留的横向速度较大。进攻前先预判白球撞库后的路线。':
       r.cut<10?'这杆接近正撞。想定住白球，试着在碰撞时让它仍处于滑行状态。想跟进则保留前旋。':
       '这杆有明显切角。无前后旋时，白球会近似沿目标球路线的垂线分离。再用高低杆改变后续走向。';
-    content+='<div class="coachNote">'+(event?event.summary+'。':'')+advice+'</div>';
+    content+='<div class="coachNote">'+(event?event.summary+'。':'')+(r.first&&!r.together?impactText(r)+'。':'')+advice+'</div>';
   }else if(!d){
     const hit=guide(g.bed,g.balls,g.angle).hit;
     content+='<p>当前方向预计先碰'+(hit?label(g,g.balls.indexOf(hit)):'库边或袋口')+'。完成一杆后，这里会记录角度、速度、走位和进袋情况。</p>';

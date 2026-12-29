@@ -40,7 +40,7 @@ function effect(type,normal,x,tangent,z,time){
   if(sound)audio.play(type,normal,x,tangent,z,cinema.movie?0:time,pool(game),view.listener(x,z));
 }
 function filmed(r){
-  if(!r?.start||r.mode!==game.bed.mode||busy())return;
+  if(!r?.start||r.mode!==game.bed.mode||busy()||(game.drill?.exam&&!game.drill.done))return;
   clearTimeout(computerTimer);announcer.stop();closePanels();
   if(sound)audio.enable();
   cinema.open(r);
@@ -174,6 +174,7 @@ function ready(){
   document.body.classList.toggle('walking',!!(view.walk||view.entry));
   document.body.classList.toggle('chalking',!!tips.job);
   $('meet').hidden=!view.walk||!!view.visit||unavailable()||!!view.walk.defer;
+  $('studyShot').hidden=$('meet').hidden||!game.report?.start||!!game.drill?.exam;
   $('conversation').hidden=!view.visit;
   if(view.visit){
     $('who').textContent=view.visit.bar?'吧台':'球手';
@@ -204,7 +205,7 @@ function ready(){
     options.stroke=cpu(game)?0:idleGap-tipGap(options.power);
     paintHand();
   }
-  $('watch').hidden=!game.report?.start||busy();
+  $('watch').hidden=!game.report?.start||busy()||!!(game.drill?.exam&&!game.drill.done);
   const observing=view.mode==='cue'&&!!view.fixed;
   document.body.classList.toggle('looking',observing);
   $('observe').hidden=!observing;
@@ -487,7 +488,7 @@ function command(action,config){
     if(action==='showShot'){if(d.solution)filmed(previewShot(game));return;}
     if(action==='toggleGuide'){d.coaching=!d.coaching;ready();save(game);schedule();return;}
   }
-  if(action.startsWith('demo')){filmed(demonstration(game.bed.mode,+action.slice(4)));return;}
+  if(action.startsWith('demo')){filmed(demonstration(game.bed.mode,+action.slice(4),game));return;}
   if(action.startsWith('film')){
     filmed(action==='film'?game.report:m.log.find(e=>e.shot===+action.slice(4))?.report);return;
   }
@@ -814,7 +815,7 @@ function listen(){
     try{localStorage.setItem('cuecraft-auto',auto?'on':'off');}catch{}
     checkCamera();
   };
-  $('watch').onclick=()=>filmed(game.report);
+  $('studyShot').onclick=$('watch').onclick=()=>filmed(game.report);
   $('undo').onclick=undo;
   $('reset').onclick=reset;
   for(const mode of Object.keys(games))$(mode).onclick=()=>change(mode);
@@ -854,7 +855,8 @@ function listen(){
         if(e.key==='Escape'||e.code==='KeyE'&&!e.repeat)$('leaveChat').click();
         return;
       }
-      if(e.code==='KeyE'&&!e.repeat&&!$('meet').hidden)$('meet').click();
+      if(e.code==='KeyB'&&!e.repeat&&!$('studyShot').hidden)$('studyShot').click();
+      else if(e.code==='KeyE'&&!e.repeat&&!$('meet').hidden)$('meet').click();
       else if(e.code==='KeyW'||e.key==='Escape')$('walkBack').click();
       else if(e.code==='KeyV')camera('cue');
       else if(e.code==='KeyQ'&&!e.repeat)chalk();

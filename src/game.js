@@ -8,7 +8,7 @@ export const clamp = (a,b,c) => Math.min(c,Math.max(b,a));
 // Compact sampled paths in millimetres. Keep turning points even on short rebounds.
 function track(path,b,force=false){
   const x=Math.round(b.x*1000),z=Math.round(b.z*1000),n=path.length;
-  if(n>=96)return;
+  if(n>=96){if(force)path[n-1]=[x,z];return;}
   if(n){
     const [u,v]=path[n-1],dx=x-u,dz=z-v;
     if(dx*dx+dz*dz<(force?1:400))return;
@@ -96,6 +96,70 @@ export function guide(bed,balls,angle){
   if(dist===5)dist=Math.min((L-Math.sign(dx)*x)/Math.abs(dx),(W-Math.sign(dz)*z)/Math.abs(dz));
   return {x:x+dx*dist,z:z+dz*dist,dist,hit,dx,dz};
 }
+// Before the first collision the object balls are stationary. In a tight
+// split the cue can reach two balls within one tick. Resolve the earlier
+// contact first, even when that ball has the higher array index.
+function splitHit(table,x,z,dt){
+  const {balls,cue:a,bed:{r},report}=table;
+  const dx=a.x-x,dz=a.z-z,d=Math.hypot(dx,dz);
+  if(d<1e-8||a.down)return;
+  const ux=dx/d,uz=dz/d,diameter=r*2;
+  let first,second;
+  for(let j=1;j<balls.length;j++){
+    const b=balls[j];
+    if(b.down||Math.abs(b.x-x)>diameter+d||Math.abs(b.z-z)>diameter+d)continue;
+    const px=b.x-x,pz=b.z-z,across=px*uz-pz*ux;
+    if(Math.abs(across)>=diameter)continue;
+    const reach=px*ux+pz*uz-Math.sqrt(diameter*diameter-across*across);
+    if(reach<-.000001||reach>d)continue;
+    const nx=(px-reach*ux)/diameter,nz=(pz-reach*uz)/diameter;
+    const speed=nx*a.vx+nz*a.vz;
+    if(speed<=0)continue;
+    const hit={j,reach,nx,nz,speed};
+    if(!first||reach<first.reach){second=first;first=hit;}
+    else if(!second||reach<second.reach)second=hit;
+  }
+  if(!first)return;
+  // Ordinary overlaps use the existing solver. A thin graze can enter
+  // and leave the contact circle between two consecutive samples.
+  if(!second&&Math.hypot(balls[first.j].x-a.x,balls[first.j].z-a.z)<diameter)return;
+  const h=first,k=second,remain=dt*(1-h.reach/d);
+  // 0.01 mm is the numerical tie tolerance, not an entire frame.
+  const simultaneous=k&&k.reach-h.reach<=.00001;
+  let p=h.speed*.981,q=0;
+  if(simultaneous){
+    const dot=h.nx*k.nx+h.nz*k.nz;
+    const factor=1.962/(4-dot*dot);
+    p=factor*(2*h.speed-dot*k.speed);q=factor*(2*k.speed-dot*h.speed);
+    if(p<=0||q<=0){p=h.speed*.981;q=0;}
+    else report.together=[h.j,k.j];
+  }
+  const cx=x+ux*h.reach,cz=z+uz*h.reach;
+  firstContact(report,h.j,a,balls[h.j],h.nx,h.nz,h.speed);
+  track(report.path,{x:cx,z:cz},true);
+  a.x=cx;a.z=cz;
+  function impulse(hit,strength){
+    const b=balls[hit.j];
+    b.vx=strength*hit.nx;b.vz=strength*hit.nz;
+    a.vx-=b.vx;a.vz-=b.vz;
+    b.x+=b.vx*remain;b.z+=b.vz*remain;
+    if(hit.speed>.05){report.contacts++;report.peak=Math.max(report.peak,hit.speed);}
+    if(hit.speed>.055)table.sound?.('ball',hit.speed,cx,(ux*hit.nz-uz*hit.nx)*d/dt,cz,report.time);
+  }
+  impulse(h,p);if(q)impulse(k,q);
+  a.x+=a.vx*remain;a.z+=a.vz*remain;
+}
+function firstContact(record,j,a,b,nx,nz,speed){
+  record.first=j;record.cut=Math.atan2(Math.abs(a.vx*nz-a.vz*nx),speed)*180/Math.PI;
+  record.axis=[nx,nz];
+  record.firstTime=record.time;record.rollAtHit=a.rx*nx+a.rz*nz;
+  // Measure rolling along the incoming path, not the line of centres.
+  // A thin cut can have a tiny normal component even at full roll.
+  record.rollRatio=(a.rx*a.vx+a.rz*a.vz)/Math.max(1e-9,a.vx*a.vx+a.vz*a.vz);
+  record.impact=speed;
+  track(record.target,b,true);
+}
+
 export class Practice {
   constructor(mode){
     this.bed=makeBed(mode);
@@ -167,6 +231,7 @@ export class Practice {
     const record=this.report;
     record.time+=dt;
     record.distance+=dt*Math.hypot(this.cue.vx,this.cue.vz);
+    const startX=this.cue.x,startZ=this.cue.z,railCount=record.rails.length;
     let busy=false;
     for(const b of balls){
       if(b.down){
@@ -216,6 +281,7 @@ export class Practice {
         if(vn<-.06)this.sound?.('rail',-vn,b.x,tangent,b.z,record.time);
       }
     }
+    if(!record.first&&record.rails.length===railCount)splitHit(this,startX,startZ,dt);
     // Iterations also resolve simultaneous contacts in a tightly packed break.
     for(let n=0;n<3;n++){
       let contact=false;
@@ -239,12 +305,7 @@ export class Practice {
           const speed=ux*nx+uz*nz;
           if(speed<=0)continue;
           const tangent=ux*nz-uz*nx;
-          if(!i&&!record.first){
-            record.first=j;record.cut=Math.atan2(Math.abs(tangent),speed)*180/Math.PI;
-            record.firstTime=record.time;record.rollAtHit=a.rx*nx+a.rz*nz;
-            record.impact=speed;
-            track(record.target,b,true);
-          }
+          if(!i&&!record.first)firstContact(record,j,a,b,nx,nz,speed);
           if(!i&&speed>.05)track(record.path,a,true);
           if(speed>.05){record.contacts++;record.peak=Math.max(record.peak,speed);}
           contact=busy=true;

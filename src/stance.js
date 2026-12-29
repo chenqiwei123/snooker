@@ -80,16 +80,27 @@ export function stanceCamera(c,pose,zoom,blend,gaze={},hand=1,bottomLimit=.67){
 }
 
 export function lines(parent){
-  const strips=[0xfffdf2,0xffbb42,0x64f4f2].map(color=>{
+  const strips=[0xfffdf2,0xffbb42,0x64f4f2,0xff826f,0x68ffdb,0xffce64,0x68ffdb].map((color,i)=>{
     const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.BufferAttribute(new Float32Array(2048*18),3).setUsage(T.DynamicDrawUsage));
+    geo.setAttribute('position',new T.BufferAttribute(new Float32Array((i>=4?4:2048)*18),3).setUsage(T.DynamicDrawUsage));
     const o=mesh(parent,geo,new T.MeshBasicMaterial({color,side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.92}));
     o.frustumCulled=false;
     return o;
   });
+  // A hollow marker is the white's original resting point. Do not put
+  // one at the replacement position of a ball that went in a pocket.
+  const stop=mesh(parent,new T.RingGeometry(.83,1,40),new T.MeshBasicMaterial({color:0xff917c,side:T.DoubleSide}));
+  stop.rotation.x=-Math.PI/2;stop.visible=false;
+  strips[3].renderOrder=-1;strips[3].material.opacity=.83;
   return movieScale;
   function movieScale(movie,scale){
-    const r=movie?.game.report,paths=[r?.path,r?.target,movie?.extra];
+    const r=movie?.game.report,paths=[r?.path,r?.target,movie?.extra,movie?.reference,...(movie?.plane||[])];
+    const at=movie?.stop;
+    stop.visible=!!at;
+    if(at){
+      stop.position.set(at[0]/1000,.0023,at[1]/1000);
+      stop.scale.setScalar(movie.game.bed.r*1.1);
+    }
     strips.forEach((o,i)=>{
       const line=paths[i];
       o.visible=!!line&&line.length>1;
@@ -99,7 +110,7 @@ export function lines(parent){
       for(let j=1;j<Math.min(line.length,2049);j++){
         const x=line[j-1][0]/1000,z=line[j-1][1]/1000,u=line[j][0]/1000,v=line[j][1]/1000;
         const f=width/(Math.hypot(u-x,v-z)||1),a=(v-z)*f,b=(x-u)*f;
-        const h=.0018+.0002*i;
+        const h=i===3?.0014:.0018+.0002*i;
         for(const [px,pz] of [[x+a,z+b],[x-a,z-b],[u+a,v+b],[u+a,v+b],[x-a,z-b],[u-a,v-b]])pos.setXYZ(k++,px,h,pz);
       }
       pos.needsUpdate=true;o.geometry.setDrawRange(0,k);

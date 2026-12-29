@@ -140,9 +140,11 @@ function eight(g,report,ids,scratch,legal){
   const num=i=>g.balls[i].id,black=ids.find(i=>num(i)===8);
   const rail=report.rails.some(e=>e.after);
   const spread=new Set(report.rails.filter(e=>e.after&&e.i).map(e=>e.i)).size;
-  let foul=scratch?'母球落袋':!report.first?'未碰目标球':!opening&&!legal.includes(report.first)?'首碰错误':'';
+  // CBSA §10: give the legal ball priority only on an unresolved split.
+  const first=report.together?.find(i=>legal.includes(i))??report.first;
+  let foul=scratch?'母球落袋':!first?'未碰目标球':!opening&&!legal.includes(first)?'首碰错误':'';
   if(!foul&&report.fromLine&&!opening&&report.start){
-    const start=report.start[report.first],line=g.bed.baulk-g.bed.L;
+    const start=report.start[first],line=g.bed.baulk-g.bed.L;
     if(start&&start[0]<line&&!report.crossedLine)foul='线后球未越开球线';
   }
   if(!foul&&m.strict&&!ids.length){
@@ -156,7 +158,7 @@ function eight(g,report,ids,scratch,legal){
   }else if(black)restore(g,[black]);
   let assigned='';
   if(!foul&&!opening&&!m.groups[t]&&ids.length&&!black){
-    const firstGroup=group(num(report.first));
+    const firstGroup=group(num(first));
     if(ids.some(i=>group(num(i))===firstGroup)){
       m.groups[t]=firstGroup;m.groups[other]=3-firstGroup;
       assigned='分组为'+groups[firstGroup];
@@ -176,21 +178,26 @@ function eight(g,report,ids,scratch,legal){
     hand(g,opening&&!weak?'line':'any');
   }
   const info=opening&&black?'黑 8 已复位':assigned;
-  return {points,foul,info,assigned:!!assigned};
+  return {first,points,foul,info,assigned:!!assigned};
 }
 function snooker(g,report,ids,scratch,legal){
-  const m=g.match,t=m.turn,other=1-t,{first}=report;
+  const m=g.match,t=m.turn,other=1-t,{together}=report;
   const reds=g.balls.slice(7).filter(b=>!b.down).length;
   const clearing=m.phase==='clear',last=clearing&&m.on===6;
   const nominee=m.nomination,onValue=clearing?value(m.on):1;
+  // WPBSA §3.6, 3.11(c) and 3.12. Only two reds on, or a nominated
+  // free ball together with a ball on, may be struck simultaneously.
+  const freePair=nominee&&together?.includes(nominee)&&together.some(i=>legal.includes(i));
+  const doubleFoul=together&&!freePair&&!(m.phase==='red'&&!nominee&&together.every(i=>i>=7));
+  const first=freePair?nominee:report.first;
   m.nomination=null;m.freeBall=false;
   const wrong=ids.filter(i=>i!==nominee&&(!legal.includes(i)||(m.phase==='color'&&i!==first)));
-  let foul=scratch?'母球落袋':!first?'未碰目标球':(nominee?first!==nominee:!legal.includes(first))?'首碰'+label(g,first)+'错误':wrong.length?'误入'+label(g,wrong[0]):'';
+  let foul=scratch?'母球落袋':!first?'未碰目标球':doubleFoul?'同时首碰'+together.map(i=>label(g,i)).join('和'):(nominee?first!==nominee:!legal.includes(first))?'首碰'+label(g,first)+'错误':wrong.length?'误入'+label(g,wrong[0]):'';
   if(!foul&&nominee&&!ids.length&&!(clearing&&m.on===5)&&snookered(g,nominee))foul='用指定自由球做成障碍';
   const points=foul?0:nominee?(clearing?Math.min(ids.length,1):ids.length)*onValue:ids.reduce((s,i)=>s+value(i),0);
   let info='',penalty=0;
   if(foul){
-    penalty=Math.max(4,m.phase==='color'&&first>=7?7:0,clearing?value(m.on):0,nominee&&first===nominee?onValue:value(first),...wrong.map(value));
+    penalty=Math.max(4,...(doubleFoul?together.map(i=>i===nominee?onValue:value(i)):[]),m.phase==='color'&&(first>=7||together?.some(i=>i>=7))?7:0,clearing?value(m.on):0,nominee&&first===nominee?onValue:value(first),...wrong.map(value));
     m.score[other]+=penalty;info='对方 +'+penalty+' 分';
   }else m.score[t]+=points;
   restore(g,ids.filter(i=>i<7&&(!clearing||foul||i===nominee)));
@@ -207,7 +214,7 @@ function snooker(g,report,ids,scratch,legal){
     else{m.phase='clear';m.on=3;}
   }else if(points&&ids.includes(m.on))m.on=colors[colors.indexOf(m.on)+1];
   if(scratch&&m.winner==null)hand(g,'D');
-  return {points,foul,info,penalty};
+  return {first,points,foul,info,penalty};
 }
 export function adjudicate(g,r=g.report){
   const m=g.match,t=m.turn,ids=r.pots.map(p=>p.i).filter(Boolean),scratch=r.pots.some(p=>!p.i);

@@ -3,8 +3,8 @@ import { name, slogan } from './brand.js';
 import { cues } from '../src/cues.js';
 import { packs } from '../src/voicepack.js';
 import { label, pool, targetName, player, cpu, over, needCall, pocketName } from '../src/rules.js';
-import { title, lessons, task, examLength } from '../src/drills.js';
-import { describe } from '../src/replay.js';
+import { title, lessons, task, examLength, clearanceTip } from '../src/drills.js';
+import { describe, variants } from '../src/replay.js';
 import { rest, gate } from '../src/stroke.js';
 import { patterns,soloLine,soloGuide,remaining } from '../src/solo.js';
 const gold='#ffcf72', white='#fff9e9', mint='#69efc2', muted='#a9c9bf', ink='#071f1c';
@@ -151,6 +151,7 @@ export class Hud {
         ['全桌',()=>{v.playerLed=false;v.preset('top');}],['趴台',()=>v.lower(),'gold']],44,left+8,width-16);
       this.hits[0].step=1;this.hits[1].step=-1;
       if(v.interact&&!v.rise&&s.ready)this.button(w-82,top+39,70,35,'互动',()=>v.interact('open'));
+      if(g.report?.start&&s.ready&&!v.rise&&!g.drill?.exam)this.button(w-103,top+80,91,35,'上一杆对比',()=>s.replay(),'on');
       if(zone(g)&&!cpu(g))this.button(14,top+38,82,35,'摆母球',()=>{v.preset('top');s.placing=true;s.placeError=false;},'on');
       return;
     }
@@ -194,9 +195,9 @@ export class Hud {
       this.power(base,true);
       return;
     }
-    const shade=c.createLinearGradient(0,0,0,top+120);
+    const shade=c.createLinearGradient(0,0,0,top+(film?148:120));
     shade.addColorStop(0,'#041613');shade.addColorStop(.7,'rgba(3,21,19,.93)');shade.addColorStop(1,'rgba(3,21,19,0)');
-    c.fillStyle=shade;c.fillRect(0,0,w,top+120);
+    c.fillStyle=shade;c.fillRect(0,0,w,top+(film?148:120));
     if(this.logo){c.save();c.beginPath();c.arc(31,top+17,16,0,Math.PI*2);c.clip();c.drawImage(this.logo,15,top+1,32,32);c.restore();}
     const titleX=this.logo?56:16;
     this.text(name,titleX,top+18,19,gold,'left',true);
@@ -210,16 +211,34 @@ export class Hud {
     if(m?.winner==null&&m)line=(s.message?s.message+'  ':'')+player(m)+' · '+targetName(g)+(needCall(g)&&m.call>=0?' · '+pocketName(m.call)+'袋':'');
     if(s.placing)line=(s.message==='请在可摆区域内选择空位'?s.message:'点空位摆白球')+({D:' · D 区内',line:' · 开球线后',any:' · 全台'}[m?.hand]||'');
     if(g.moving)line='击球中 · 力度 '+s.power+'%';
-    if(film)line=film.message.replace('方向键','微调键');
+    if(film){
+      line=film.summary;
+      const tipX=w-35,tipY=top+19;
+      this.dot(tipX,tipY,18,'#fff8dd');
+      if(film.index){
+        const a=tipX+11*film.original.side,b=tipY-11*film.original.top;
+        this.dot(a,b,4.5,'#d35740');this.dot(a,b,2.5,'#fff8dd');
+      }
+      this.dot(tipX+11*film.source.side,tipY-11*film.source.top,3,'#004338');
+      const words=film.message.replace('方向键','微调键');
+      c.font='13px sans-serif';
+      const n=c.measureText(words).width>w-20?Math.ceil(words.length/2):words.length;
+      this.text(words.slice(0,n),x,head+54,13,white,'center',false,w-16);
+      if(n<words.length)this.text(words.slice(n),x,head+72,13,white,'center',false,w-16);
+    }
     this.text(line,x,head+32,14,mint,'center',false,w-24);
     const bar=c.createLinearGradient(0,base-24,0,base+30);
     bar.addColorStop(0,'rgba(3,20,18,0)');bar.addColorStop(1,'#061c19');c.fillStyle=bar;c.fillRect(0,base-24,w,h-base+24);
     if(film){
-      this.text(film.time.toFixed(1)+' / '+film.duration.toFixed(1)+' 秒    ·    白线 母球     金线 目标球',x,base+9,13,muted);
+      this.box(6,base-39,w-12,44,'#061c19eb',14);
+      this.row(base-36,variants.map((t,i)=>[t,()=>s.selectTrial(i),film.index===i?'on':'']),36,10,w-20);
+      this.text(film.time.toFixed(1)+' / '+film.duration.toFixed(1)+' 秒  ·  '+(film.index?'红线原杆  白线试打  金线目标球':'只改上下击点  ·  白线母球  金线目标球'),x,base+15,12,muted,'center',false,w-22);
       this.box(18,base+30,w-36,5,'#315950');this.box(18,base+30,Math.max(3,(w-36)*film.time/film.duration),5,gold);
-      this.row(base+50,[[film.playing?'暂停':film.time>=film.duration?'重播':'播放',()=>{if(film.time>=film.duration)film.seek(0);film.playing=!film.playing;},'on'],
-        [film.speed+' 倍',()=>film.speed=film.speed===1?.5:film.speed===.5?.25:1],['从头看',()=>{film.seek(0);film.playing=true;}]]);
-      this.row(base+98,[['返回球桌',()=>s.exitReplay(),'gold']]);
+      this.row(base+50,[[film.playing?'暂停':film.time>=film.duration?'重播':'播放',()=>{if(film.time>=film.duration)s.seekMovie(0);film.playing=!film.playing;},'on'],
+        [film.speed+' 倍',()=>film.speed=film.speed===1?.5:film.speed===.5?.25:1],['从头看',()=>{s.seekMovie(0);film.playing=true;}]]);
+      const actions=[['返回球桌',()=>s.exitReplay(),'gold']];
+      if(film.source.firstTime)actions.unshift(['看首碰',()=>{film.playing=false;s.seekMovie(film.source.firstTime); }]);
+      this.row(base+98,actions);
     }else if(s.orbit){
       this.text((v.real?'江景球房':'经典球房')+'  ·  拖动环视，双指缩放',x,base+22,16,gold);
       this.row(base+57,[[v.real?'切到经典':'切到江景',()=>v.setRoom(!v.real,false)],
@@ -442,7 +461,7 @@ export class Hud {
     }else if(k==='coach'){
       note(task(g),gold);
       if(!d.exam){
-        const lesson=lessons[d.index][2].replace('方向键','微调键');
+        const lesson=d.order&&!d.done?clearanceTip(g):lessons[d.index][2].replace('方向键','微调键');
         for(let i=0;i<lesson.length;i+=20)note(lesson.slice(i,i+20),white);
         if(d.solution)row(['看慢动作',()=>s.replay(true)],['参考瞄准',()=>{s.hint();close();},'gold']);
         row(['重练本题',()=>s.start('lesson',d.index)],['其他球形',open('lessons')]);

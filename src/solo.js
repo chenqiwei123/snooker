@@ -51,21 +51,22 @@ export function beginSolo(g,points,index=-1){
 }
 // Shortlist direct pots geometrically, then play them on a separate, silent table.
 // Only verified pots can become a demonstration. The next shot is a sight line.
-export function recommend(g){
-  const shots=attacks(g,g.cue,remaining(g));
+export function recommend(g,order=null){
+  const shots=attacks(g,g.cue,order?[order[0]]:remaining(g));
   let best=null;
   for(const shot of shots.slice(0,4)){
     for(const [factor,top] of [[.78,0],[1,-.38],[.76,.36],[1.08,0]]){
       const s={...shot,power:clamp(Math.round(shot.power*factor),14,88),top};
       const trial=simulate(g,s),r=trial.report;
       if(trial.moving||r.first!==s.i||r.pots.some(e=>!e.i)||!r.pots.some(e=>e.i===s.i&&e.p===s.p))continue;
-      const ids=remaining(trial),next=attacks(trial,trial.cue,ids)[0];
+      if(order&&(r.together||r.pots.length!==1))continue;
+      const ids=order?order.slice(1,2):remaining(trial),next=attacks(trial,trial.cue,ids)[0];
       const rails=r.rails.filter(e=>!e.i).length;
       const score=s.rank*.8+(next?next.rank:ids.length?8:-1)+.17*r.distance+.28*rails+.32*(r.contacts-1)+Math.abs(top)*.08;
       if(!best||score<best.score){
         const {x,z}=trial.cue;
         best={...s,score,rails,next:next?.i,nextPocket:next?.p,nextCut:next?.cut,
-          roll:r.rollAtHit,travel:Math.max(0,r.distance-dist(g.cue,s.ghost)),zone:{x,z,r:pool(g)?.105:.125},path:r.path,target:r.target};
+          roll:r.rollRatio??r.rollAtHit,travel:Math.max(0,r.distance-dist(g.cue,s.ghost)),zone:{x,z,r:pool(g)?.105:.125},path:r.path,target:r.target};
       }
       if(!ids.length)return best;
     }
@@ -79,6 +80,7 @@ export function prepare(g){
 export function restorePlan(g){
   const d=g.drill;
   if(d?.solo&&!d.done&&d.solution?.travel==null)prepare(g);
+  if(d?.order&&!d.done&&d.solution===undefined)d.solution=recommend(g,d.order.slice(d.stage));
 }
 export function previewShot(g){
   const d=g.drill,s=d.solution;
@@ -95,8 +97,8 @@ export function soloGuide(g){
   const aim=s.cut<3?'直球，瞄准目标球中心':'切角约 '+Math.round(s.cut)+'°，瞄白色虚球中心';
   const next=s.next?'接打'+label(g,s.next)+(s.nextPocket!=null?'进'+pocketName(s.nextPocket)+'袋':'')+'，留约 '+Math.round(s.nextCut)+'°':
     remaining(g).length===1?'收尾先求进球，别让白球跟袋。':'下一球没有明显直线，留意解球。';
-  const reason=s.roll<-.09?'撞球时仍有后旋，白球会往回收':
-    s.roll>.09?(s.top<0?'低击点减缓前冲，触球时仍有前旋':'触球时有前旋，白球会向前弯'):
+  const reason=s.roll<-.085?'撞球时仍有后旋，白球会往回收':
+    s.roll>.085?(s.top<0?'低击点减缓前冲，触球时仍有前旋':'触球时有前旋，白球会向前弯'):
     s.cut>5?'触球时接近滑行，先沿切线分离':'触球时接近滑行，减少前后跑动';
   const distance=s.travel!=null?'约 '+Math.round(s.travel*100)+' cm':'';
   return [label(g,s.i)+'进'+pocketName(s.p)+'袋 · '+(s.top>0?'高杆':s.top<0?'低杆':'中杆')+' '+s.power+'%',aim,

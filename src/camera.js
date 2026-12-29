@@ -24,6 +24,20 @@ export class TableCamera {
     this.pitch=mode==='top'?half:mode==='cue'?.235:.913;
     this.focus=v3(0,0,0);
   }
+  // Preserve the physical stance as well as the lens when watching a shot.
+  saveView(){
+    const saved={};
+    this.walk?.stop();
+    for(const k of ['mode','azimuth','pitch','zoom','focus','fixed','bend','gaze','immersive',
+      'walk','entry','station','rise','scanning','showTools','detail','visit','cueBlend','insets'])
+      saved[k]=this[k];
+    const rotations=this.active?.balls?.map(o=>o.ball.quaternion.clone());
+    return ()=>{
+      Object.assign(this,saved);
+      if(this.walk)this.walk.last=this.now();
+      rotations?.forEach((q,i)=>this.active.balls[i].ball.quaternion.copy(q));
+    };
+  }
   // Inspection has its own orbit and magnification. Leaving it restores the
   // exact playing camera without modifying aim, shot settings or ball poses.
   inspectBall(step=0){
@@ -249,7 +263,7 @@ export class TableCamera {
     return {pan:clamp(p.x/(this.mode==='cue'?Math.max(.6,-p.z*.6):1.85),-.9,.9),
       gain:this.mode==='cue'?1.1/(1+Math.max(0,-p.z-.63)*.21):.91};
   }
-  frame(pose,now=this.now()){
+  frame(pose,now=this.now(),hit=null){
     const {width:w,height:h,camera:c,game,mode}=this;
     const {L,W,r}=game.bed, portrait=h>w,vertical=h>w*1.38;
     c.aspect=w/h;
@@ -343,11 +357,21 @@ export class TableCamera {
     }
     const topSpace=this.insets?.top??(portrait?44:h<=500?96:h<=690?123:clamp(h*.178,155,185));
     const bottomSpace=this.insets?.bottom??(portrait?56:clamp(h*.209,94,240));
-    const safeH=Math.max(h*.39,h-topSpace-bottomSpace);
+    const safeH=Math.max(this.insets?.fitWidth?64:h*.39,h-topSpace-bottomSpace);
     // While the body walks between shots the overview pulls back just enough to keep the rails and
     // the walker on screen; the aiming overview keeps the bed edge to edge.
     const walkRoom=1;
-    const f=(mode==='top'&&portrait?safeH/(back-front):Math.min(w*(portrait?.98:.94)/(right-left),safeH/(back-front)))*this.zoom*walkRoom;
+    let f=(mode==='top'&&portrait&&!this.insets?.fitWidth?safeH/(back-front):Math.min(w*(portrait?.98:.94)/(right-left),safeH/(back-front)))*this.zoom*walkRoom;
+    if(hit&&mode==='top'){
+      const detail=Math.max(f,D*Math.min(w,safeH)/(r*20));
+      f+=(detail-f)*hit.amount;
+      // Interpolate in screen space so the contact stays inside the
+      // uncovered part of the cloth throughout the pullback.
+      const weight=detail*hit.amount/f;
+      c.position.x+=(hit.x-focus.x)*weight;
+      c.position.z+=(hit.z-focus.z)*weight;
+      c.updateMatrixWorld();
+    }
     c.fov=2*Math.atan(h/(2*f))*180/Math.PI;
     const yShift=(bottomSpace-topSpace)/h;
     let framing=1;

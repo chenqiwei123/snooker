@@ -1,6 +1,6 @@
 import {clamp} from './game.js';
 import {soloGuide} from './solo.js';
-import {task} from './drills.js';
+import {task,clearanceTip} from './drills.js';
 import {attacks} from './coach.js';
 import {label,pocketName,pool} from './rules.js';
 
@@ -44,6 +44,7 @@ function tip(g){
     const guide=soloGuide(g);
     return guide[0]+'。'+(guide[3]||guide[1]);
   }
+  if(g.drill?.order&&!g.drill.done)return clearanceTip(g);
   if(g.drill)return task(g);
   if(!g.shots&&(g.match||g.potted===0))
     return eight?'开球先打厚头球，出杆要直，留意白球能否停在台中。':'薄碰红球堆外侧，先想好怎样把白球送回开球区。';
@@ -56,6 +57,19 @@ function tip(g){
   if(!shot)return '直进线路不理想。先看防守，尽量把白球和目标球拉开。';
   return '试试'+label(g,shot.i)+'进'+pocketName(shot.p)+'袋。'+
     (shot.cut<12?'接近直线，稳住手架，先练定杆。':shot.cut<38?'中杆试打，先看白球分离的方向。':'切角较大，找准薄边，别急着加塞。');
+}
+
+function review(r,scored){
+  if(r.together)return '这杆同时碰到两颗球。复盘时看两颗球分别从哪里散开。';
+  if(r.rails?.some(e=>!e.i&&!e.after))return '白球先吃库了。回放时先找碰库点，再看反弹后的方向。';
+  if(Number.isFinite(r.rollRatio)){
+    if(r.top<-.09&&r.rollRatio>.085)return '击点偏低，但碰球时已经有前旋。缩短球距再试一次。';
+    if(r.rollRatio<-.085)return '碰球时还带后旋。对比中杆，看看白球多拉回了多少。';
+    if(r.rollRatio>.085)return '碰球时白球带前旋。试试「找滑行」，看看能少跟多远。';
+    return r.cut<3?'接近正撞，碰球时白球也接近滑行。看它在碰撞点附近停住了吗？':
+      '白球接近滑行。点「首碰」，看看白球走得有多贴近青色切线。';
+  }
+  return scored?'好球！再看看白球停的位置，下一杆顺不顺手？':'这杆没得分，回想一下接触点和白球落位。';
 }
 
 export function conversation(v,action){
@@ -73,12 +87,11 @@ export function conversation(v,action){
     text=tip(g);kind='tip';
   }else if(action==='last'&&prior){
     const last=verdict(g);
-    text=prior==='pot'?'好球！再看看白球停的位置，下一杆顺不顺手？':
-      last?.foul?'上一杆判了'+last.foul+'，先确认合法目标。':
+    text=last?.foul?'上一杆判了'+last.foul+'，先确认合法目标。':
       g.report.pots.some(p=>!p.i)?'白球落袋了。下次出杆前，先看看白球会往哪边走。':
       g.report.tip?.miscue?'刚刚呲杆了。补点巧粉，击点往中心收一点。':
       !g.report.first?'上一杆没碰到球，先检查瞄准线上有没有遮挡。':
-      '这杆没得分，回想一下接触点和白球落位。';
+      review(g.report,prior==='pot');
     kind=prior;
   }
   const time=v.now();

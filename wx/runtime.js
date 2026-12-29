@@ -116,6 +116,7 @@ export function run(api,canvas,webgl,rect){
         view.savedInsets??=view.insets;
         view.insets={top:current.top+52,bottom:current.bottom+86};
       }else if(view.savedInsets){view.insets=view.savedInsets;view.savedInsets=null;}
+      if(s.movie)view.insets={top:current.top+135,bottom:current.bottom+184,fitWidth:true};
       view.cueInset=current.bottom+86;
       view.draw({chalking:s.tips.job,coating:s.tips.at(s.cueIndex),power:s.power,spin:s.spin,stroke:s.stroke||0,assist:s.guide,placing:s.placing,
         waiting:!s.ready&&!s.shot,returning:s.returns?.[0],movie:s.movie});

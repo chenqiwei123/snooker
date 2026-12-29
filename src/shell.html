@@ -14,6 +14,7 @@
   <button id="placeAgain" hidden>摆母球</button>
   <section id="placeCard" hidden><strong id="placeTitle"></strong><small id="placeHint" role="status"></small><div id="placeActions"></div></section>
   <aside id="walkInfo" hidden><strong>__NAME__</strong><span id="walkScore"></span></aside>
+  <button id="studyShot" hidden>上一杆对比</button>
   <button id="meet" title="人物互动 (E)" hidden>人物互动</button>
   <section id="conversation" aria-label="人物互动" hidden>
     <div><strong id="who"></strong><span id="line" aria-live="polite"></span></div>
@@ -156,7 +157,11 @@
       <button id="angle">沿杆看</button>
     </div>
     <div id="reelBottom">
-      <div id="comment"></div>
+      <div id="comparison">
+        <div id="trialInfo"><span id="tipMap" aria-hidden="true"><i></i><b></b></span><div id="trialResult"></div></div>
+        <div id="trialChoices" role="group" aria-label="同一杆只改上下击点"></div>
+      </div>
+      <div id="comment" aria-live="polite"></div>
       <div class="transport">
         <div id="seek"><input id="time" type="range" min="0" max="1000" value="0" aria-label="回放进度"><i id="mark"></i></div>
         <div class="controls">
@@ -174,6 +179,7 @@
     <dl>
       <dt>绕台</dt><dd>左右拖动或按住 A、D 慢走，松开即停。点台面自动走位，再点一次停下。按 V 就地趴台，趴下后只可小幅微调。要大幅转向请起身换位。按 C 切换跟拍、人眼和侧拍，点“全桌”进入比赛、训练和回放。</dd>
       <dt>瞄准</dt><dd>点击或拖动台面，方向键微调。点“趴台”或按 V 后左右拖动。触球后视线跟随首碰球，拖动可自行转头。目标球落袋、全台停稳或满 3 秒时自动起身，以先发生的为准。可点“起身”提前回到全桌。</dd>
+      <dt>上一杆对比</dt><dd>按 B 回放。选择低杆、中杆或高杆，只改上下击点。红线和红圈标出原杆母球路线和停点，白线是当前试打，金线是首碰球。点「找滑行」估算触球时前后旋接近零的击点。</dd>
       <dt>看球</dt><dd>趴台后点“看球”、右键拖动或先上下滑，随后可向四周转头，球杆方向不变。点“回正瞄准”或按 Esc 恢复，点“菜单”看比分与工具。出杆后拖动转头，滚轮或双指缩放，双击回正。“低位全台”从库后看四角，点球位图可转头看选中的位置。</dd>
       <dt>击球</dt><dd>点击左下角母球可调整高低杆与侧旋。按 Q 擦巧粉，皮头粉量少时打偏杆容易打滑。辅助线默认关闭。</dd>
       <dt>手动运杆</dt><dd>按住滑块左拉，可以来回试杆。向右送过金线即出杆。拉得越长，阻尼越大。送得越快，击球越强。过线前松手取消。</dd>

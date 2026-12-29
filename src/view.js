@@ -251,7 +251,7 @@ export class View extends TableCamera {
     t.cue=cue;
     const pose=this.fixed||this.rise?.shot||shaft(game,spin);
     if(this.station&&pose.edge>1.12&&pose.clear)pose.long=true;
-    this.frame(pose);
+    this.frame(pose,undefined,movie?.closeup);
     const now=this.now(),beat=movie?null:observe(this,game,now);
     if(this.visit&&(!this.walk||game.moving||chalking||movie))this.visit=null;
     if(this.visit)this.portrait();

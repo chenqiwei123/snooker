@@ -1,4 +1,4 @@
-import {Replay,describe} from './replay.js';
+import {Replay,describe,variants} from './replay.js';
 import {lessons} from './drills.js';
 import {shaft} from './stance.js';
 import {name} from '../wx/brand.js';
@@ -6,9 +6,23 @@ const $=id=>document.getElementById(id);
 export class Cinema{
   constructor(view,schedule,effect,onExit){
     Object.assign(this,{view,schedule,effect,onExit});
+    this.choices=variants.map((name,index)=>{
+      const button=document.createElement('button');
+      button.textContent=name;
+      button.onclick=()=>{
+        const pinned=this.movie.atContact;
+        if(this.movie.select(index)){
+          this.rewind();this.last=performance.now();
+          if(this.view.mode==='cue')this.view.fixed=this.fixed;
+          if(pinned&&this.movie.source.firstTime)this.scrub(this.movie.source.firstTime);
+        }
+        this.caption();this.schedule();
+      };
+      $('trialChoices').append(button);return button;
+    });
     $('angle').onclick=()=>this.camera(view.mode!=='cue');
     $('leave').onclick=()=>this.close();
-    $('copyShot').onclick=()=>this.close(this.movie.source.lesson);
+    $('copyShot').onclick=()=>this.close(this.movie.original.lesson);
     $('repeat').onclick=()=>this.restart();
     $('pause').onclick=()=>{
       const m=this.movie;
@@ -24,18 +38,28 @@ export class Cinema{
     $('time').oninput=()=>this.scrub(this.movie.duration*Number($('time').value)/1000);
   }
   open(r){
-    const v=this.view;
-    this.old={};
-    for(const k of ['mode','azimuth','pitch','zoom','focus','fixed','bend','gaze','immersive'])this.old[k]=v[k];
-    this.rotations=v.active.balls.map(o=>o.ball.quaternion.clone());
+    this.restore=this.view.saveView();
     this.movie=new Replay(r);this.rewind();
     this.last=performance.now();this.camera(false);
-    $('filmTitle').textContent=name+' · '+(r.lesson!=null?lessons[r.lesson][0]:'球路回放');
-    $('filmData').textContent=describe(r)+(r.cut!=null?' · 切角 '+r.cut.toFixed(1)+'°':'');
+    this.caption();
+    $('cinema').hidden=false;document.body.classList.add('screening');
+  }
+  caption(){
+    const m=this.movie,r=m.source,{lesson}=m.original;
+    this.frameBox=null;
+    this.choices.forEach((button,i)=>button.setAttribute('aria-pressed',i===m.index));
+    const [old,tip]=$('tipMap').children;
+    old.hidden=!m.index;
+    for(const [dot,shot] of [[old,m.original],[tip,r]]){
+      dot.style.left=50+30.5*shot.side+'%';
+      dot.style.top=50-30.5*shot.top+'%';
+    }
+    $('trialResult').textContent=m.index?'红线原杆 · 白线试打　'+m.summary:'只改上下击点　·　'+m.summary;
+    $('filmTitle').textContent=name+' · '+(lesson!=null?lessons[lesson][0]:'球路回放');
+    $('filmData').textContent=describe(r)+(!r.together&&r.cut!=null?' · 切角 '+r.cut.toFixed(1)+'°':'');
     $('mark').hidden=$('contact').disabled=!r.firstTime;
     $('mark').style.left=100*(r.firstTime||0)/r.time+'%';
-    $('copyShot').hidden=r.lesson==null;
-    $('cinema').hidden=false;document.body.classList.add('screening');
+    $('copyShot').hidden=lesson==null;
   }
   rewind(){
     const r=this.movie.source;
@@ -65,12 +89,20 @@ export class Cinema{
     $('pause').textContent=m.playing?'暂停':m.time>=m.duration?'再看':'继续';
     $('speed').textContent=m.speed+'×';
     if($('comment').textContent!==m.message)$('comment').textContent=m.message;
+    const v=this.view;
+    if(v.mode==='top'){
+      if(!this.frameBox||this.frameBox.w!==v.width||this.frameBox.h!==v.height||this.frameBox.text!==m.message){
+        const top=$('reelTop').getBoundingClientRect().bottom+6;
+        const bottom=v.height-$('reelBottom').getBoundingClientRect().top+6;
+        this.frameBox={w:v.width,h:v.height,text:m.message,top,bottom,fitWidth:true};
+      }
+      v.insets=this.frameBox;
+    }
     this.view.draw({movie:m,power:m.source.power,spin:{x:m.source.side,y:m.source.top}});
     if(m.playing)this.schedule();
   }
   close(lesson){
-    this.view.active.balls.forEach(({ball},i)=>ball.quaternion.copy(this.rotations[i]));
-    Object.assign(this.view,this.old);this.movie=null;
+    this.restore();this.restore=null;this.movie=null;this.frameBox=null;
     $('cinema').hidden=true;document.body.classList.remove('screening');
     this.onExit(lesson);
   }

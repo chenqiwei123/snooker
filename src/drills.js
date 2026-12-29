@@ -1,5 +1,6 @@
+import {recommend} from './solo.js';
 import {offset,dist} from './coach.js';
-import {pool,pocketName,colors} from './rules.js';
+import {pool,pocketName,colors,label} from './rules.js';
 
 export const lessons=[
   ['直线入袋','基础','让白球、目标球和袋口排成一线。瞄准目标球中心，先用中杆熟悉这段距离。'],
@@ -68,7 +69,7 @@ export function setup(g,index,exam=false,results=[],attempt=1){
         Object.assign(g.balls[d.order[j]],{x:x*L,z:z*W});
     }
     Object.assign(g.cue,{x:-.63*L,z:.11*W});
-    g.angle=.42;
+    g.angle=.42;d.solution=recommend(g,d.order);
     return d;
   }
   let out=.61,objectDistance=[.42,.80,.53,.44,.61,.44,.44,.44][k];
@@ -95,6 +96,15 @@ export function setup(g,index,exam=false,results=[],attempt=1){
   g.angle=dir+(exam?(k%2?.083:-.069):k===0?.04:.078);
   return d;
 }
+export function clearanceTip(g){
+  const d=g.drill,s=d.solution;
+  if(!s)return '这颗球没有找到稳妥的直进线路。试试翻袋，或重摆后调整上一杆的走位。';
+  const next=d.order[d.stage+1];
+  const goal=label(g,s.i)+'进'+pocketName(s.p)+'袋。';
+  if(!next)return goal+'最后一球，收住白球避开袋口。';
+  return goal+(s.next?'留角度接打'+label(g,next)+'进'+pocketName(s.nextPocket)+'袋，预计切角 '+Math.round(s.nextCut)+'°。':
+    '下一颗是'+label(g,next)+'，这条路线难以直接衔接。');
+}
 export function task(g){
   const d=g.drill;
   const pocket=pocketName(d.p)+'袋';
@@ -113,7 +123,7 @@ export function assess(g){
   const error=d.zone?dist(g.cue,d.zone):0;
   const line=d.solution?Math.atan2(Math.sin(r.angle-d.solution.angle),Math.cos(r.angle-d.solution.angle))*180/Math.PI:0;
   const valid=hit&&pot&&!scratch&&r.pots.length===1;
-  const miss=d.index===9&&Math.abs(r.rollAtHit)>.14?'首碰时还有明显前旋或后旋，微调击点。':
+  const miss=d.index===9&&Math.abs(r.rollRatio??r.rollAtHit)>.085?'首碰时还有明显前旋或后旋，微调击点。':
     d.index===10&&r.rails.filter(e=>e.i===d.target).length!==1?'目标球需要恰好碰一次库。':
     d.index===12&&r.rails.filter(e=>!e.i&&!e.after).length!==1?'白球需要先碰一次库再碰目标球。':'';
   const success=valid&&!miss&&(!d.zone||error<=d.zone.r);
@@ -125,9 +135,12 @@ export function assess(g){
   if(d.order&&success){
     d.stage++;
     if(d.stage<d.order.length){
-      d.target=d.order[d.stage];d.info='已连进 '+d.stage+' 颗';return;
+      d.target=d.order[d.stage];d.info='已连进 '+d.stage+' 颗';
+      d.solution=recommend(g,d.order.slice(d.stage));
+      return;
     }
   }
+  if(d.order)d.solution=null;
   const score=success?10:scratch||!hit?0:valid?6:2;
   d.result={index:d.index,success,score,info,hinted:d.hinted,cut:r.cut,error,hit,pot,scratch,power:r.power};
   d.done=true;d.info=info;
