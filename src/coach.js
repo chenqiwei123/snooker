@@ -1,10 +1,35 @@
-import {Practice,guide,clamp} from './game.js';
+import {Practice,guide,clamp,slideFactor,launchSpeed} from './game.js';
 import {eligible,pool,allowedPlace,adjudicate,freeOptions} from './rules.js';
 
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angle=(a,b)=>Math.atan2(b.z-a.z,b.x-a.x);
 export function offset(p,a,d){
   return {x:p.x+Math.cos(a)*d,z:p.z+Math.sin(a)*d};
+}
+// Invert the surface-friction deflection for a direct pot. The shortlist
+// uses an analytic slide-to-roll estimate; the final check is a real shot.
+export function potLine(g,s){
+  const {r,mode,rolling,pockets}=g.bed,object=g.balls[s.i],out=angle(object,pockets[s.p]);
+  const v0=launchSpeed(mode,s.power),roll0=v0*s.top*1.28;
+  const accel=Math.sign(v0-roll0)*1.96;
+  const transition=Math.abs(v0-roll0)/(3.5*1.96);
+  const run=(v0-.5*accel*transition)*transition;
+  let axis=out;
+  for(let i=0;i<3;i++){
+    const ghost=offset(object,axis,-2*r),reach=dist(g.cue,ghost);
+    const dir=angle(g.cue,ghost),cos=Math.cos(dir-axis);
+    if(cos<.18)return s;
+    if(i===2)return {...s,angle:dir,ghost,cut:Math.acos(clamp(cos,-1,1))*180/Math.PI};
+    const travel=Math.min(run,reach);
+    const v1=Math.sqrt(Math.max(0,v0*v0-2*accel*travel));
+    const speed=Math.sqrt(Math.max(0,v1*v1-2*rolling*(reach-travel)));
+    if(speed<.05)return s;
+    const time=2*travel/(v0+v1);
+    const roll=reach>=run?speed:roll0+2.5*accel*time;
+    const spin=s.side*v0*.97*Math.exp(-.95*(time+2*(reach-travel)/(speed+v1)));
+    const slip=speed*Math.sin(dir-axis)-spin,normal=.981*speed*cos;
+    axis=out-Math.atan2(slip*slideFactor(Math.hypot(slip,roll*cos),normal),normal);
+  }
 }
 function corridor(g,a,b,id){
   const u=b.x-a.x,v=b.z-a.z;
@@ -102,7 +127,7 @@ export function plan(g,random=Math.random){
       }
       if(position)Object.assign(g.cue,position);
     }
-    const shots=attacks(g);
+    const shots=attacks(g).map(s=>potLine(g,s));
     action=shots[0]||escape(g,targets);
     if(m.level===0&&shots.length)action=shots[Math.floor(random()*Math.min(3,shots.length))];
     if(m.level>0&&shots.length){

@@ -1,5 +1,5 @@
-import {recommend} from './solo.js';
-import {offset,dist} from './coach.js';
+import {recommend,restorePlan} from './solo.js';
+import {offset,dist,potLine} from './coach.js';
 import {pool,pocketName,colors,label} from './rules.js';
 
 export const lessons=[
@@ -23,6 +23,30 @@ export function title(g,k){
 }
 export const examLength=8;
 export const grade=n=>n>=90?'精准稳健':n>=75?'进阶选手':n>=55?'稳定入门':n>=30?'基础成长':'起步练习';
+const bankAim=g=>pool(g)?-.6037:-.60145;
+// Calibrated so the reference finishes near the centre of each landing
+// zone with the current cloth and surface friction. Same targets as before.
+function address(g,k){
+  const [power,top]=pool(g)?
+    ({6:[20,.51],7:[34,-.61],13:[36,-.81]})[k]:
+    ({6:[21,.59],7:[38,-.62],13:[43,-.81]})[k];
+  return {power,top};
+}
+// Saved games keep their shot history, but the next hint must match the
+// new physics. Refresh just the suggested aim, never the player's aim.
+export function refreshHints(g){
+  const d=g.drill;
+  if(!d||d.done)return;
+  restorePlan(g);
+  if(d.solo||!d.solution)return;
+  if([6,7,13].includes(d.index))Object.assign(d.solution,address(g,d.index));
+  if(d.index===10)d.solution.angle=bankAim(g);
+  if(d.index===4)aimRailCut(g,d);
+}
+function aimRailCut(g,d){
+  d.solution=potLine(g,{...d.solution,i:d.target,p:d.p});
+  d.ghost=d.solution.ghost;
+}
 export function setup(g,index,exam=false,results=[],attempt=1){
   g.reset();g.match=null;
   const {W,L,r,pockets}=g.bed,s=pool(g);
@@ -40,12 +64,13 @@ export function setup(g,index,exam=false,results=[],attempt=1){
         const a=.79-Math.PI/6;
         place(g.cue,offset(ghost,a,-.41));set(a,s?38:45,-.258);
       }else{
-        place(g.cue,offset(ghost,.79,-.21));set(.79,s?35:42,-.80);
+        place(g.cue,offset(ghost,.79,-.21));
+        const {power,top}=address(g,k);set(.79,power,top);
         d.zone={...offset(ghost,.79,s?-.69:-.86),r:.13};
       }
     }else if(k===10){
       place(obj,{x:.25*L,z:-.23*W});
-      place(g.cue,{x:obj.x-.60,z:obj.z+.45});set(s?-.606:-.6041,60,-.18);
+      place(g.cue,{x:obj.x-.60,z:obj.z+.45});set(bankAim(g),60,-.18);
     }else if(k===11){
       place(second,offset(bag,.70,-.32));
       place(obj,offset(offset(second,.70,-2*r),.37,-.42));
@@ -86,9 +111,12 @@ export function setup(g,index,exam=false,results=[],attempt=1){
   const ghost=offset(obj,out,-2*r);
   const dir=out-cut*Math.PI/180;
   Object.assign(g.cue,offset(ghost,dir,-reach));
-  const power=(s?[24,31,41,51,25,47,18,31]:[26,34,51,64,28,59,19,35])[k];
-  d.solution={angle:dir,top:[0,0,0,0,0,-.12,.55,-.62][k],side:0,power};
+  const params=k>=6?address(g,k):{
+    power:(s?[24,31,41,51,25,47]:[26,34,51,64,28,59])[k],top:k===5?-.12:0
+  };
+  d.solution={angle:dir,side:0,...params};
   d.ghost=ghost;
+  if(k===4)aimRailCut(g,d);
   if(k>=5){
     const goal=[0,.22,-.27][k-5];
     d.zone={...offset(ghost,out,goal),r:[.065,.105,.12][k-5]};

@@ -14,7 +14,7 @@ export function opticalState(){
     pigments:u(new Float32Array(capacity*4)),
     spins:u(new Float32Array(capacity*4)),
     cueOrigin:u(new T.Vector4()),cueRay:u(new T.Vector3()),cueWood:u(new T.Color()),
-    head:u(new T.Vector4()),palm:u(new T.Vector4()),count:u(0)
+    cueMarks:u(0),head:u(new T.Vector4()),palm:u(new T.Vector4()),count:u(0)
   };
 }
 
@@ -122,9 +122,20 @@ uniform vec4 centres[${capacity}],pigments[${capacity}],spins[${capacity}];
 uniform vec4 cueOrigin,palm,head;
 uniform vec3 cueRay,cueWood;
 uniform int count,ballSlot;
+uniform float cueMarks;
 
 vec3 enamel(vec3 base,float number,vec3 localDir,float blur,float lod){
   vec3 ivory=vec3(.987,.965,.888);
+  // Six antipodal training marks are in object space. Apply the same
+  // coverage function to the actual sphere and its reflected image.
+  if(number<-.5){
+    vec3 a=abs(localDir);
+    float edge=max(a.x,max(a.y,a.z));
+    float d=sqrt(max(0.,1.-edge*edge));
+    float w=clamp(blur,.008,.12);
+    float mask=(1.-smoothstep(.155-w,.155+w,d))*(1.-smoothstep(.10,.25,blur));
+    return mix(base,vec3(.79,.025,.058),mask);
+  }
   if(number<.5)return base;
   if(number>8.5)base=mix(base,ivory,smoothstep(.566-blur,.566+blur,abs(localDir.y)));
   vec2 uv=vec2(localDir.x*sign(localDir.z),localDir.y);
@@ -195,7 +206,7 @@ vec3 reflectedScene(vec3 p,vec3 d,vec3 n,float footprint,float lod,vec3 rig,out 
     vec3 localDir=normal+2.*cross(q.xyz,cross(q.xyz,normal)-q.w*normal);
     vec4 paint=pigments[other];
     float gloss=clamp(footprint*nearest/centres[other].w,.002,.16);
-    vec3 enamelCol=enamel(paint.rgb,paint.a,localDir,gloss,log2(280.*gloss));
+    vec3 enamelCol=enamel(paint.rgb,other==0?-cueMarks:paint.a,localDir,gloss,log2(280.*gloss));
     // The reflected neighbour is also polished. Resolve its lamp image
     // using the incoming ray as the observer, without recursing into the rack.
     vec3 ray=reflect(d,normal);

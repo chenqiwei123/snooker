@@ -272,6 +272,8 @@ export class View extends TableCamera {
     else if(!this.classic.children.length)room(this.classic);
     this.probe.bind(this,t);
     const suggested=!placing&&!staging&&!this.detail&&!this.immersive&&game.drill?.solo&&game.drill.coaching&&!game.moving&&game.drill.solution;
+    t.m.optics.cueMarks.value=movie?.orientation?1:0;
+    if(movie?.orientation)t.balls[0].ball.quaternion.copy(movie.orientation);
     t.trails(movie||(suggested?{game:{report:suggested}}:null),this.units);
     const {r,L,W}=game.bed;
     game.balls.forEach((b,i)=>{

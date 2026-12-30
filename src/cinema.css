@@ -56,6 +56,10 @@ body.screening :is(header,footer,#clubBar,#toast,#walkBar,#walkInfo,#meet,#study
 #tipMap i{border:2px solid #d35740}
 #tipMap b{background:#004338;box-shadow:0 0 0 1px white;width:6px;height:6px}
 #trialChoices{display:flex;gap:4px}
+#cinema #trialAxis{flex:none;padding:8px 10px;border:1px solid #e3bb7266;background:#2d3024;border-radius:12px;color:#f8d294;font-size:13px;white-space:nowrap}
+#cinema #trialAxis:hover{background:#464730}
+#trialResult{flex:1;white-space:pre-line}
+@media(max-width:570px),(max-height:540px){#trialInfo{gap:5px}#cinema #trialAxis{font-size:12px;padding:8px 6px}#trialResult{font-size:12px}}
 #cinema #trialChoices button{flex:1;border-radius:12px;padding:8px 2px;font-size:13px;white-space:nowrap;color:#e4f3ed}
 #cinema #trialChoices button[aria-pressed=true]{background-color:#9de4ce;color:#0b2022;font-weight:700}
 #cinema #trialChoices button:hover{box-shadow:inset 0 0 0 1px #9de4ce88}

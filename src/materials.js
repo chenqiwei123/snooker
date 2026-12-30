@@ -207,7 +207,7 @@ void main(){
   vec3 l=normalize(local);
   float footprint=max(length(dFdx(n)),length(dFdy(n)));
   float facing=sat(dot(n,v));
-  vec3 base=enamel(tint,num,l,max(.005,footprint*.62),log2(max(.5,footprint*263.)));
+  vec3 base=enamel(tint,ballSlot==0?-cueMarks:num,l,max(.005,footprint*.62),log2(max(.5,footprint*263.)));
   // Fine surface wear rotates with the sphere, while the light stays fixed.
   vec3 polish=texture2D(grain,(l.xy*181.+l.z*119.)/512.).rgb-.5;
   vec3 r=reflect(-v,normalize(n+polish*.0032));

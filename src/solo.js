@@ -1,5 +1,5 @@
 import {clamp} from './game.js';
-import {attacks,dist,simulate} from './coach.js';
+import {attacks,dist,simulate,potLine} from './coach.js';
 import {pool,label,pocketName} from './rules.js';
 
 const line=(n,end)=>Array.from({length:n},(_,i)=>[end*(2*i/(n-1)-1),0]);
@@ -56,16 +56,16 @@ export function recommend(g,order=null){
   let best=null;
   for(const shot of shots.slice(0,4)){
     for(const [factor,top] of [[.78,0],[1,-.38],[.76,.36],[1.08,0]]){
-      const s={...shot,power:clamp(Math.round(shot.power*factor),14,88),top};
+      const s=potLine(g,{...shot,power:clamp(Math.round(shot.power*factor),14,88),top});
       const trial=simulate(g,s),r=trial.report;
       if(trial.moving||r.first!==s.i||r.pots.some(e=>!e.i)||!r.pots.some(e=>e.i===s.i&&e.p===s.p))continue;
       if(order&&(r.together||r.pots.length!==1))continue;
       const ids=order?order.slice(1,2):remaining(trial),next=attacks(trial,trial.cue,ids)[0];
       const rails=r.rails.filter(e=>!e.i).length;
-      const score=s.rank*.8+(next?next.rank:ids.length?8:-1)+.17*r.distance+.28*rails+.32*(r.contacts-1)+Math.abs(top)*.08;
+      const score=s.rank*.8+(next?next.rank:ids.length?8:-1)+.17*r.distance+.28*rails+.32*(r.contacts-1)+Math.abs(top)*.08+3*(r.pots.length-1);
       if(!best||score<best.score){
         const {x,z}=trial.cue;
-        best={...s,score,rails,next:next?.i,nextPocket:next?.p,nextCut:next?.cut,
+        best={...s,physics:r.physics,score,rails,next:next?.i,nextPocket:next?.p,nextCut:next?.cut,
           roll:r.rollRatio??r.rollAtHit,travel:Math.max(0,r.distance-dist(g.cue,s.ghost)),zone:{x,z,r:pool(g)?.105:.125},path:r.path,target:r.target};
       }
       if(!ids.length)return best;
@@ -79,8 +79,8 @@ export function prepare(g){
 }
 export function restorePlan(g){
   const d=g.drill;
-  if(d?.solo&&!d.done&&d.solution?.travel==null)prepare(g);
-  if(d?.order&&!d.done&&d.solution===undefined)d.solution=recommend(g,d.order.slice(d.stage));
+  if(d?.solo&&!d.done&&(!d.solution?.physics||d.solution.travel==null))prepare(g);
+  if(d?.order&&!d.done&&!d.solution?.physics)d.solution=recommend(g,d.order.slice(d.stage));
 }
 export function previewShot(g){
   const d=g.drill,s=d.solution;

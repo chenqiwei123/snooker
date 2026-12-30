@@ -4,7 +4,7 @@ import { cues } from '../src/cues.js';
 import { packs } from '../src/voicepack.js';
 import { label, pool, targetName, player, cpu, over, needCall, pocketName } from '../src/rules.js';
 import { title, lessons, task, examLength, clearanceTip } from '../src/drills.js';
-import { describe, variants } from '../src/replay.js';
+import { describe } from '../src/replay.js';
 import { rest, gate } from '../src/stroke.js';
 import { patterns,soloLine,soloGuide,remaining } from '../src/solo.js';
 const gold='#ffcf72', white='#fff9e9', mint='#69efc2', muted='#a9c9bf', ink='#071f1c';
@@ -231,12 +231,13 @@ export class Hud {
     bar.addColorStop(0,'rgba(3,20,18,0)');bar.addColorStop(1,'#061c19');c.fillStyle=bar;c.fillRect(0,base-24,w,h-base+24);
     if(film){
       this.box(6,base-39,w-12,44,'#061c19eb',14);
-      this.row(base-36,variants.map((t,i)=>[t,()=>s.selectTrial(i),film.index===i?'on':'']),36,10,w-20);
-      this.text(film.time.toFixed(1)+' / '+film.duration.toFixed(1)+' 秒  ·  '+(film.index?'红线原杆  白线试打  金线目标球':'只改上下击点  ·  白线母球  金线目标球'),x,base+15,12,muted,'center',false,w-22);
+      this.row(base-36,film.options.map((t,i)=>[t,()=>s.selectTrial(i),film.index===i?'on':'']),36,10,w-20);
+      this.text(film.time.toFixed(1)+' / '+film.duration.toFixed(1)+' 秒  ·  '+(film.sideStudy?film.legend:film.index?'红线原杆  白线试打  金线目标球':'只改上下击点  ·  白线母球  金线目标球'),x,base+15,12,muted,'center',false,w-22);
       this.box(18,base+30,w-36,5,'#315950');this.box(18,base+30,Math.max(3,(w-36)*film.time/film.duration),5,gold);
       this.row(base+50,[[film.playing?'暂停':film.time>=film.duration?'重播':'播放',()=>{if(film.time>=film.duration)s.seekMovie(0);film.playing=!film.playing;},'on'],
         [film.speed+' 倍',()=>film.speed=film.speed===1?.5:film.speed===.5?.25:1],['从头看',()=>{s.seekMovie(0);film.playing=true;}]]);
       const actions=[['返回球桌',()=>s.exitReplay(),'gold']];
+      if(film.original.physics)actions.unshift([film.switchLabel,()=>{film.sideStudy=!film.sideStudy;s.selectTrial(0);}]);
       if(film.source.firstTime)actions.unshift(['看首碰',()=>{film.playing=false;s.seekMovie(film.source.firstTime); }]);
       this.row(base+98,actions);
     }else if(s.orbit){

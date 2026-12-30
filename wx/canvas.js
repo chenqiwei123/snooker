@@ -1,4 +1,4 @@
-import { Matrix4,Vector4 } from 'three';
+import { Matrix4,Vector4,Vector3 } from 'three';
 import { TableCamera } from '../src/camera.js';
 import { shaft } from '../src/stance.js';
 import {forecast,corridor} from '../src/channel.js';
@@ -118,6 +118,19 @@ export class CanvasTable extends TableCamera {
       const [x,y]=xy(p);
       if(x<-a||x>w+a||y<-a||y>h+a)continue;
       circle(x,y,a,b.tint);
+      if(b===g.cue&&movie?.orientation&&a>4){
+        const q=this.camera.quaternion.clone().invert().multiply(movie.orientation);
+        c.save();c.clip();
+        for(let k=0;k<3;k++){
+          const normal=new Vector3().setComponent(k,1).applyQuaternion(q);
+          if(normal.z<0)normal.negate();
+          if(normal.z<.04)continue;
+          c.save();c.translate(x+a*normal.x,y-a*normal.y);
+          c.rotate(Math.atan2(-normal.y,normal.x));c.scale(normal.z,1);
+          circle(0,0,a*.155,'#be1021');c.restore();
+        }
+        c.restore();
+      }
       if(b.id>8){
         c.save();c.clip();c.fillStyle='#fff7db';c.fillRect(x-a,y-a,a*2,a*.47);c.fillRect(x-a,y+a*.53,a*2,a*.47);c.restore();
       }

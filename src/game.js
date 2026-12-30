@@ -96,6 +96,35 @@ export function guide(bed,balls,angle){
   if(dist===5)dist=Math.min((L-Math.sign(dx)*x)/Math.abs(dx),(W-Math.sign(dz)*z)/Math.abs(dz));
   return {x:x+dx*dist,z:z+dz*dist,dist,hit,dx,dz};
 }
+// Equal solid spheres with surface speeds expressed in m/s (spin = r * omega).
+// Use a speed-dependent ball/ball friction fit (Alciatore, TP A-14).
+// Both contacts must receive the same and opposite linear impulse. The
+// relative sliding speed changes by 2 + 2 * (5/2) per unit tangent impulse.
+// Vertical translation is constrained to the bed, but top/draw still
+// contributes to the sliding speed and the torque on both balls.
+export function slideFactor(slip,normal){
+  const friction=.009951+.108*Math.exp(-1.088*slip);
+  return slip>1e-10?Math.min(1/7,normal*friction/slip):0;
+}
+export function surfaceImpulse(a,b,nx,nz,normal,first=null){
+  const horizontal=(a.vz-b.vz)*nx-(a.vx-b.vx)*nz-a.spin-b.spin;
+  const vertical=(a.rx+b.rx)*nx+(a.rz+b.rz)*nz;
+  const slip=Math.hypot(horizontal,vertical);
+  const k=slideFactor(slip,normal);
+  const t=k*horizontal,roll=2.5*k*vertical;
+  if(first){
+    first.throwAngle=Math.atan2(t,normal)*180/Math.PI;
+    first.sideSlip=horizontal;
+    first.spinAtHit=a.spin;
+  }
+  a.vx+=t*nz;a.vz-=t*nx;
+  b.vx-=t*nz;b.vz+=t*nx;
+  a.spin+=2.5*t;b.spin+=2.5*t;
+  a.rx-=roll*nx;a.rz-=roll*nz;
+  b.rx-=roll*nx;b.rz-=roll*nz;
+  return horizontal;
+}
+
 // Before the first collision the object balls are stationary. In a tight
 // split the cue can reach two balls within one tick. Resolve the earlier
 // contact first, even when that ball has the higher array index.
@@ -142,9 +171,12 @@ function splitHit(table,x,z,dt){
     const b=balls[hit.j];
     b.vx=strength*hit.nx;b.vz=strength*hit.nz;
     a.vx-=b.vx;a.vz-=b.vz;
+    // The coupled two-normal solve above is kept symmetric on an exact split.
+    const slip=report.physics&&!q?surfaceImpulse(a,b,hit.nx,hit.nz,strength,report):
+      (uz*hit.nx-ux*hit.nz)*d/dt;
     b.x+=b.vx*remain;b.z+=b.vz*remain;
     if(hit.speed>.05){report.contacts++;report.peak=Math.max(report.peak,hit.speed);}
-    if(hit.speed>.055)table.sound?.('ball',hit.speed,cx,(ux*hit.nz-uz*hit.nx)*d/dt,cz,report.time);
+    if(hit.speed>.055)table.sound?.('ball',hit.speed,cx,-slip,cz,report.time);
   }
   impulse(h,p);if(q)impulse(k,q);
   a.x+=a.vx*remain;a.z+=a.vz*remain;
@@ -160,6 +192,7 @@ function firstContact(record,j,a,b,nx,nz,speed){
   track(record.target,b,true);
 }
 
+export const launchSpeed=(mode,power)=>.28+(mode==='snooker'?6.7:8.4)*Math.pow(power/100,1.35);
 export class Practice {
   constructor(mode){
     this.bed=makeBed(mode);
@@ -207,12 +240,12 @@ export class Practice {
   strike(power,side,top,contact=null){
     if(this.moving||this.cue.down) return;
     this.save(); this.shots++;
-    const v=.28+(this.bed.mode==='snooker'?6.7:8.4)*Math.pow(power/100,1.35);
+    const v=launchSpeed(this.bed.mode,power);
     const angle=this.angle+(contact?.deflection||0);
     const vx=v*Math.cos(angle),vz=v*Math.sin(angle);
     Object.assign(this.cue,{vx,vz,rx:vx*top*1.28,rz:vz*top*1.28,spin:side*v*.97});
     this.moving=true;
-    this.report={power,side,top,v,angle,time:0,first:0,cut:null,impact:0,
+    this.report={physics:this.legacy?0:1,power,side,top,v,angle,time:0,first:0,cut:null,impact:0,
       mode:this.bed.mode,start:this.balls.map(b=>b.down?null:[b.x,b.z,b.spin]),
       pots:[],rails:[],distance:0,contacts:0,peak:0,path:[],target:[]};
     track(this.report.path,this.cue);
@@ -241,7 +274,10 @@ export class Practice {
         }
         continue;
       }
-      if(!b.vx&&!b.vz&&!b.rx&&!b.rz)continue;
+      if(!b.vx&&!b.vz&&!b.rx&&!b.rz){
+        if(record.physics)b.spin=0;
+        continue;
+      }
       busy=true;
       b.x+=dt*b.vx; b.z+=dt*b.vz;
       // rx,rz are the rolling velocities implied by the ball's horizontal angular velocity.
@@ -304,14 +340,16 @@ export class Practice {
           a.x-=x/d*shift; a.z-=z/d*shift; b.x+=x/d*shift; b.z+=z/d*shift;
           const speed=ux*nx+uz*nz;
           if(speed<=0)continue;
-          const tangent=ux*nz-uz*nx;
-          if(!i&&!record.first)firstContact(record,j,a,b,nx,nz,speed);
+          let tangent=ux*nz-uz*nx;
+          const first=!i&&!record.first;
+          if(first)firstContact(record,j,a,b,nx,nz,speed);
           if(!i&&speed>.05)track(record.path,a,true);
           if(speed>.05){record.contacts++;record.peak=Math.max(record.peak,speed);}
           contact=busy=true;
           const impulse=speed*.981;
           a.vx-=impulse*nx; a.vz-=impulse*nz;
           b.vx+=impulse*nx; b.vz+=impulse*nz;
+          if(record.physics)tangent=-surfaceImpulse(a,b,nx,nz,impulse,first?record:null);
           if(speed>.055)this.sound?.('ball',speed,a.x,tangent,a.z,record.time);
         }
       }

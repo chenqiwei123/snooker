@@ -1,7 +1,7 @@
 import {pool,player,groups,targetName,needCall,pocketName,over,label,cpu,defaults} from './rules.js';
-import {demonstration,describe,impactText} from './replay.js';
-import {title,task,lessons,reportCard,examLength,clearanceTip} from './drills.js';
-import {patterns,restorePlan,soloGuide,remaining,validLayout} from './solo.js';
+import {demonstration,describe,impactText,throwText} from './replay.js';
+import {title,task,lessons,reportCard,examLength,clearanceTip,refreshHints} from './drills.js';
+import {patterns,soloGuide,remaining,validLayout} from './solo.js';
 import {guide} from './game.js';
 import {cues,cueId} from './cues.js';
 import {packs,lines,phrase} from './voicepack.js';
@@ -42,7 +42,7 @@ export function load(g){
     const {balls,angle,shots,report,match,drill}=state;
     Object.assign(g,{balls,angle,shots,report,match,drill});
     if(!state.manualStroke&&g.drill?.solo)g.drill.coaching=false;
-    restorePlan(g);
+    refreshHints(g);
   }
 }
 export function archive(g){
@@ -284,7 +284,8 @@ function coach(g,event=g.match?.log.at(-1),club){
       r.cut>42?'这杆切得较薄，白球保留的横向速度较大。进攻前先预判白球撞库后的路线。':
       r.cut<10?'这杆接近正撞。想定住白球，试着在碰撞时让它仍处于滑行状态。想跟进则保留前旋。':
       '这杆有明显切角。无前后旋时，白球会近似沿目标球路线的垂线分离。再用高低杆改变后续走向。';
-    content+='<div class="coachNote">'+(event?event.summary+'。':'')+(r.first&&!r.together?impactText(r)+'。':'')+advice+'</div>';
+    content+='<div class="coachNote">'+(event?event.summary+'。':'')+(r.first&&!r.together?impactText(r)+'。':'')+
+      (Math.abs(r.throwAngle)>=.05?throwText(r)+'，可在回放里点「比左右塞」。':'')+advice+'</div>';
   }else if(!d){
     const hit=guide(g.bed,g.balls,g.angle).hit;
     content+='<p>当前方向预计先碰'+(hit?label(g,g.balls.indexOf(hit)):'库边或袋口')+'。完成一杆后，这里会记录角度、速度、走位和进袋情况。</p>';

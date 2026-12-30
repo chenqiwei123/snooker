@@ -64,6 +64,8 @@ function review(r,scored){
   if(r.rails?.some(e=>!e.i&&!e.after))return '白球先吃库了。回放时先找碰库点，再看反弹后的方向。';
   if(Number.isFinite(r.rollRatio)){
     if(r.top<-.09&&r.rollRatio>.085)return '击点偏低，但碰球时已经有前旋。缩短球距再试一次。';
+    if(Math.abs(r.throwAngle)>=1&&Math.abs(r.side)>.1)
+      return '目标球比连心线偏'+(r.throwAngle>0?'右':'左')+Math.abs(r.throwAngle).toFixed(1)+'°。点「比左右塞」，看看去掉侧旋的差别。';
     if(r.rollRatio<-.085)return '碰球时还带后旋。对比中杆，看看白球多拉回了多少。';
     if(r.rollRatio>.085)return '碰球时白球带前旋。试试「找滑行」，看看能少跟多远。';
     return r.cut<3?'接近正撞，碰球时白球也接近滑行。看它在碰撞点附近停住了吗？':

@@ -20,6 +20,10 @@ export class Cinema{
       };
       $('trialChoices').append(button);return button;
     });
+    $('trialAxis').onclick=()=>{
+      this.movie.sideStudy=!this.movie.sideStudy;
+      this.choices[0].click();
+    };
     $('angle').onclick=()=>this.camera(view.mode!=='cue');
     $('leave').onclick=()=>this.close();
     $('copyShot').onclick=()=>this.close(this.movie.original.lesson);
@@ -47,14 +51,20 @@ export class Cinema{
   caption(){
     const m=this.movie,r=m.source,{lesson}=m.original;
     this.frameBox=null;
-    this.choices.forEach((button,i)=>button.setAttribute('aria-pressed',i===m.index));
+    this.choices.forEach((button,i)=>{
+      button.textContent=m.options[i];
+      button.setAttribute('aria-pressed',i===m.index);
+    });
+    $('trialAxis').hidden=!m.original.physics;
+    $('trialAxis').textContent=m.switchLabel;
+    $('trialChoices').setAttribute('aria-label',m.sideStudy?'同一杆只改左右击点':'同一杆只改上下击点');
     const [old,tip]=$('tipMap').children;
     old.hidden=!m.index;
     for(const [dot,shot] of [[old,m.original],[tip,r]]){
       dot.style.left=50+30.5*shot.side+'%';
       dot.style.top=50-30.5*shot.top+'%';
     }
-    $('trialResult').textContent=m.index?'红线原杆 · 白线试打　'+m.summary:'只改上下击点　·　'+m.summary;
+    $('trialResult').textContent=m.legend+'\n'+m.summary;
     $('filmTitle').textContent=name+' · '+(lesson!=null?lessons[lesson][0]:'球路回放');
     $('filmData').textContent=describe(r)+(!r.together&&r.cut!=null?' · 切角 '+r.cut.toFixed(1)+'°':'');
     $('mark').hidden=$('contact').disabled=!r.firstTime;

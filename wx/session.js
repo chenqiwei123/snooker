@@ -2,7 +2,7 @@ import {Tips} from '../src/grip.js';
 import * as T from 'three';
 import { Practice, step, clamp } from '../src/game.js';
 import { begin, cpu, needCall, over, defaults, adjudicate, concede } from '../src/rules.js';
-import { lessons, setup, assess, reportCard, examLength } from '../src/drills.js';
+import { lessons, setup, assess, reportCard, examLength, refreshHints } from '../src/drills.js';
 import { verdict, opening, feedback } from '../src/referee.js';
 import { Replay, demonstration } from '../src/replay.js';
 import { plan } from '../src/coach.js';
@@ -13,7 +13,7 @@ import {offerDecision,pendingDecision,positionAt,decide} from '../src/placement.
 import { Walk } from '../src/walk.js';
 
 import { Board } from '../src/board.js';
-import { layout,restorePlan,validLayout,beginSolo,pattern,soloReport,previewShot,retryShot } from '../src/solo.js';
+import { layout,validLayout,beginSolo,pattern,soloReport,previewShot,retryShot } from '../src/solo.js';
 
 const key='xiangdai.table.1';
 const neutral=()=>({x:0,y:0});
@@ -81,7 +81,7 @@ export class Session {
     }
     if(!state?.tips){this.config.guide=false;if(g.drill?.solo)g.drill.coaching=false;if(g.match)g.match.guide=false;}
     else this.assist=!!state.assist;
-    restorePlan(g);
+    refreshHints(g);
     if(pendingDecision(g)){this.placing=true;this.view.preset('top');}
     this.view.cueIndex=this.cueIndex=cueId(state?.cueIndex);
     this.side=state?.side==='left'?'left':'right';
